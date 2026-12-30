@@ -33,9 +33,6 @@ class FloatingBallController @Inject constructor(
     /** 开关状态流（StateFlow 镜像，供 Compose collect）。 */
     val enabled = settingsStore.floatingBallEnabledFlow
 
-    /** 开关直读（冷启动等场景）。 */
-    fun isEnabled(): Boolean = settingsStore.isFloatingBallEnabled()
-
     /**
      * 开关切换主入口（UI Switch onCheckedChange 调用）。
      *
