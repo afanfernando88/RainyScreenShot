@@ -577,16 +577,6 @@ object AudioCaptureMain {
             log("setTargetMixRole unavailable: ${formatThrowable(unwrapInvocation(t))}")
         }
 
-        runCatching {
-            val allowPrivileged = mixingRuleBuilderClass.getMethod(
-                "allowPrivilegedPlaybackCapture",
-                Boolean::class.javaPrimitiveType
-            )
-            allowPrivileged.invoke(ruleBuilder, true)
-        }.onFailure { t ->
-            log("allowPrivilegedPlaybackCapture unavailable: ${formatThrowable(unwrapInvocation(t))}")
-        }
-
         val mixingRule = mixingRuleBuilderClass.getMethod("build").invoke(ruleBuilder)
 
         val mixFormat = AudioFormat.Builder()
