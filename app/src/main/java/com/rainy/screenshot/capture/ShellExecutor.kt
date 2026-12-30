@@ -182,14 +182,6 @@ class ShellExecutor @Inject constructor(
         Shizuku.requestPermission(requestCode)
     }
 
-    /** @deprecated Use [isSelectedBackendRunning]. */
-    @Deprecated("Use isSelectedBackendRunning")
-    fun isShizukuRunning(): Boolean = isSelectedBackendRunning()
-
-    /** @deprecated Use [isSelectedBackendGranted]. */
-    @Deprecated("Use isSelectedBackendGranted")
-    fun isShizukuGranted(): Boolean = isSelectedBackendGranted()
-
     // ─────────────────────────────────────────────
     // 进程创建
     // ─────────────────────────────────────────────
@@ -290,20 +282,6 @@ class ShellExecutor @Inject constructor(
         if (!isSelectedBackendInstalled()) throw ShellException.NotInstalled(backend)
         if (!isSelectedBackendRunning()) throw ShellException.NotRunning(backend)
         if (!isSelectedBackendGranted()) throw ShellException.NotGranted(backend)
-    }
-
-    /**
-     * 生成输出文件（App 私有外部目录）。
-     *
-     * shell uid 与 app uid 对该目录均有读写权（TECH_NOTES §6 实测）。
-     */
-    fun newOutputFile(subDir: String, fileName: String): File {
-        val dir = File(
-            appContext.getExternalFilesDir(null) ?: appContext.filesDir,
-            subDir
-        )
-        if (!dir.exists()) dir.mkdirs()
-        return File(dir, fileName)
     }
 
     /**

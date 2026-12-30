@@ -1,6 +1,5 @@
 package com.rainy.screenshot.capture
 
-import android.os.SystemClock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
