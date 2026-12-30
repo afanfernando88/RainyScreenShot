@@ -174,15 +174,22 @@ class RecordingSessionManager @Inject constructor(
         recordingEngine.sweepRecordingPerms()
 
         val now = System.currentTimeMillis()
-        val fileCandidates = listOf(recordingEngine.recordingsDir(), recordingEngine.legacyRecordingsDir())
-            .flatMap { dir ->
-                dir.listFiles { f -> f.name.startsWith("rainy_rec_") && f.name.endsWith(".mp4", ignoreCase = true) }
-                    ?.toList()
-                    .orEmpty()
-            }
+        val publicDir = recordingEngine.recordingsDir()
+        val publicListing = publicDir.listFiles { f ->
+            f.name.startsWith("rainy_rec_") && f.name.endsWith(".mp4", ignoreCase = true)
+        }
+        val legacyListing = recordingEngine.legacyRecordingsDir().listFiles { f ->
+            f.name.startsWith("rainy_rec_") && f.name.endsWith(".mp4", ignoreCase = true)
+        }
+        val fileCandidates = (publicListing?.toList().orEmpty() + legacyListing?.toList().orEmpty())
             .map { f -> f to f.lastModified() }
-        val shellCandidates = recordingEngine.listPublicRecordingsViaShell()
-            .map { entry -> entry.file to entry.lastModifiedMs }
+        // 仅当公共目录不可直列或未授 READ_MEDIA_VIDEO 时才回退 shell 列举，避免冷启动多一次远程进程创建
+        val shellCandidates = if (publicListing == null || !recordingEngine.canReadPublicVideos()) {
+            recordingEngine.listPublicRecordingsViaShell()
+                .map { entry -> entry.file to entry.lastModifiedMs }
+        } else {
+            emptyList()
+        }
         val candidates = (fileCandidates + shellCandidates)
             .groupBy { it.first.absolutePath }
             .values

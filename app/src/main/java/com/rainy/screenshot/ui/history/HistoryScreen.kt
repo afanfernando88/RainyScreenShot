@@ -60,6 +60,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -73,9 +74,9 @@ data class CaptureItem(
     /** 是否为 RAW 原始像素文件（16 字节头 + 裸 RGBA，不可预览） */
     val isRaw: Boolean = false,
     /** 文件字节大小（RAW 经 shell stat 获取，避免 Scoped Storage 下 length() 为 0） */
-    val sizeBytes: Long = file.length(),
+    val sizeBytes: Long,
     /** 修改时间戳毫秒（RAW 经 shell stat 获取） */
-    val lastModifiedMs: Long = file.lastModified()
+    val lastModifiedMs: Long
 )
 
 @HiltViewModel
@@ -93,20 +94,41 @@ class HistoryViewModel @Inject constructor(
     /** App 私有外部目录根（遗留 Screenshots/、Recordings/ 的父目录） */
     private val legacyOutputRoot: File by lazy { shellExecutor.outputRootDir() }
 
+    /** 进行中的刷新任务；再次 refresh 时取消旧任务，防止旧结果覆盖新列表或复活已删项。 */
+    private var refreshJob: Job? = null
+
     init {
         refresh()
     }
 
     /** 扫描公共输出目录（含 shell RAW）、遗留私有目录，合并去重按修改时间倒序。 */
     fun refresh() {
-        viewModelScope.launch {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
             // 正在写入的录制文件（内容未定稿，预览必错、误删=数据丢失）
             val writing = (recordingSessionManager.currentState()
                 as? com.rainy.screenshot.session.RecordingSessionManager.SessionState.Recording)
                 ?.outputFile?.absolutePath
-            val list = withContext(Dispatchers.IO) {
+            val localList = withContext(Dispatchers.IO) {
                 val publicMedia = scanPublicDir(writing)
-                val publicRaw = shellExecutor.listRawFilesViaShell(publicDir)
+                val legacyScreenshots = scanLegacyDir(ScreenshotEngine.DIR_SCREENSHOTS, video = false, writing)
+                val legacyRecordings = scanLegacyDir(RecordingEngine.DIR_RECORDINGS, video = true, writing)
+                (publicMedia + legacyScreenshots + legacyRecordings)
+                    .distinctBy { it.file.absolutePath }
+                    .sortedByDescending { it.lastModifiedMs }
+            }
+            // 先展示本地可读媒体（保留当前已可见的 RAW 避免闪烁），避免被 Shizuku shell stat 轮询阻塞
+            val existingRaw = _items.value.filter { it.isRaw && it.file.absolutePath != writing }
+            _items.value = if (existingRaw.isEmpty()) {
+                localList
+            } else {
+                (localList + existingRaw)
+                    .distinctBy { it.file.absolutePath }
+                    .sortedByDescending { it.lastModifiedMs }
+            }
+
+            val publicRaw = withContext(Dispatchers.IO) {
+                shellExecutor.listRawFilesViaShell(publicDir)
                     .filter { it.file.absolutePath != writing }
                     .map { entry ->
                         CaptureItem(
@@ -117,46 +139,39 @@ class HistoryViewModel @Inject constructor(
                             lastModifiedMs = entry.lastModifiedMs
                         )
                     }
-                val legacyScreenshots = scanLegacyDir(ScreenshotEngine.DIR_SCREENSHOTS, video = false, writing)
-                val legacyRecordings = scanLegacyDir(RecordingEngine.DIR_RECORDINGS, video = true, writing)
-                (publicMedia + publicRaw + legacyScreenshots + legacyRecordings)
-                    .distinctBy { it.file.absolutePath }
-                    .sortedByDescending { it.lastModifiedMs }
             }
-            _items.value = list
+            val merged = (localList + publicRaw)
+                .distinctBy { it.file.absolutePath }
+                .sortedByDescending { it.lastModifiedMs }
+            if (merged != _items.value) {
+                _items.value = merged
+            }
         }
     }
 
     private fun scanPublicDir(writing: String?): List<CaptureItem> {
         if (!publicDir.isDirectory) return emptyList()
         return publicDir.listFiles()
-            ?.filter { it.isFile && it.length() > 0L && it.absolutePath != writing }
             ?.mapNotNull { f ->
+                if (!f.isFile || f.absolutePath == writing) return@mapNotNull null
                 val ext = f.extension.lowercase(java.util.Locale.US)
+                val isVideo: Boolean
+                val isRaw: Boolean
                 when (ext) {
-                    "mp4" -> CaptureItem(
-                        file = f,
-                        isVideo = true,
-                        isRaw = false,
-                        sizeBytes = f.length(),
-                        lastModifiedMs = f.lastModified()
-                    )
-                    "png" -> CaptureItem(
-                        file = f,
-                        isVideo = false,
-                        isRaw = false,
-                        sizeBytes = f.length(),
-                        lastModifiedMs = f.lastModified()
-                    )
-                    "raw" -> CaptureItem(
-                        file = f,
-                        isVideo = false,
-                        isRaw = true,
-                        sizeBytes = f.length(),
-                        lastModifiedMs = f.lastModified()
-                    )
-                    else -> null
+                    "mp4" -> { isVideo = true; isRaw = false }
+                    "png" -> { isVideo = false; isRaw = false }
+                    "raw" -> { isVideo = false; isRaw = true }
+                    else -> return@mapNotNull null
                 }
+                val size = f.length()
+                if (size <= 0L) return@mapNotNull null
+                CaptureItem(
+                    file = f,
+                    isVideo = isVideo,
+                    isRaw = isRaw,
+                    sizeBytes = size,
+                    lastModifiedMs = f.lastModified()
+                )
             }
             ?: emptyList()
     }
@@ -165,14 +180,16 @@ class HistoryViewModel @Inject constructor(
         val dir = File(legacyOutputRoot, subDir)
         if (!dir.isDirectory) return emptyList()
         return dir.listFiles()
-            ?.filter { it.isFile && it.length() > 0L && it.absolutePath != writing }
-            ?.map { f ->
+            ?.mapNotNull { f ->
+                if (!f.isFile || f.absolutePath == writing) return@mapNotNull null
+                val size = f.length()
+                if (size <= 0L) return@mapNotNull null
                 val isRaw = f.extension.equals("raw", ignoreCase = true)
                 CaptureItem(
                     file = f,
                     isVideo = video,
                     isRaw = isRaw,
-                    sizeBytes = f.length(),
+                    sizeBytes = size,
                     lastModifiedMs = f.lastModified()
                 )
             }
@@ -195,18 +212,26 @@ class HistoryViewModel @Inject constructor(
                 }
                 deleted
             }
-            if (ok) refresh()
+            if (ok) {
+                _items.value = _items.value.filterNot { it.file.absolutePath == item.file.absolutePath }
+                refresh()
+            }
             onDone(ok)
         }
     }
 
     /** 准备可分享文件（公共目录 RAW 不可直读时通过 shell 复制到 cache/share_raw/）。 */
     fun prepareShareFile(item: CaptureItem, onReady: (File?) -> Unit) {
-        if (!item.isRaw || item.file.canRead()) {
+        if (!item.isRaw) {
             onReady(item.file)
             return
         }
         viewModelScope.launch {
+            val readable = withContext(Dispatchers.IO) { item.file.canRead() }
+            if (readable) {
+                onReady(item.file)
+                return@launch
+            }
             val staged = shellExecutor.copyFileToShareCacheViaShell(item.file)
             onReady(staged)
         }

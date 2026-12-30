@@ -30,6 +30,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 悬浮控制球（阶段 3）。
@@ -410,28 +411,36 @@ class FloatingBallService : Service() {
 
     /** 预览最新截图（PNG，合并公共目录 Movies/Rainy 与遗留私有 Screenshots 目录；RAW 不可预览已排除）。 */
     private fun openLatestImage() {
-        val latest = latestFile(
-            legacySubDir = com.rainy.screenshot.capture.ScreenshotEngine.DIR_SCREENSHOTS,
-            extensions = setOf("png")
-        )
-        if (latest == null) {
-            Toast.makeText(LocaleCompat.localized(this), R.string.ball_toast_no_screenshot, Toast.LENGTH_SHORT).show()
-            return
+        scope.launch {
+            val latest = withContext(Dispatchers.IO) {
+                latestFile(
+                    legacySubDir = com.rainy.screenshot.capture.ScreenshotEngine.DIR_SCREENSHOTS,
+                    extensions = setOf("png")
+                )
+            }
+            if (latest == null) {
+                Toast.makeText(LocaleCompat.localized(this@FloatingBallService), R.string.ball_toast_no_screenshot, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            PreviewActivity.start(this@FloatingBallService, latest, isVideo = false)
         }
-        PreviewActivity.start(this, latest, isVideo = false)
     }
 
     /** 预览最新视频（合并公共目录 Movies/Rainy 与遗留私有 Recordings 目录）。 */
     private fun openLatestVideo() {
-        val latest = latestFile(
-            legacySubDir = com.rainy.screenshot.capture.RecordingEngine.DIR_RECORDINGS,
-            extensions = setOf("mp4")
-        )
-        if (latest == null) {
-            Toast.makeText(LocaleCompat.localized(this), R.string.ball_toast_no_video, Toast.LENGTH_SHORT).show()
-            return
+        scope.launch {
+            val latest = withContext(Dispatchers.IO) {
+                latestFile(
+                    legacySubDir = com.rainy.screenshot.capture.RecordingEngine.DIR_RECORDINGS,
+                    extensions = setOf("mp4")
+                )
+            }
+            if (latest == null) {
+                Toast.makeText(LocaleCompat.localized(this@FloatingBallService), R.string.ball_toast_no_video, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            PreviewActivity.start(this@FloatingBallService, latest, isVideo = true)
         }
-        PreviewActivity.start(this, latest, isVideo = true)
     }
 
     /** 公共目录与遗留私有子目录下最新可预览文件（无文件返回 null；排除正在写入的录制文件）。 */
@@ -447,10 +456,10 @@ class FloatingBallService : Service() {
             .flatMap { dir -> dir.listFiles()?.toList().orEmpty() }
             .distinctBy { it.absolutePath }
             .filter { f ->
-                f.isFile &&
-                    f.length() > 0L &&
-                    f.absolutePath != writing &&
-                    f.extension.lowercase(java.util.Locale.US) in extensions
+                f.absolutePath != writing &&
+                    f.extension.lowercase(java.util.Locale.US) in extensions &&
+                    f.isFile &&
+                    f.length() > 0L
             }
             .maxByOrNull { it.lastModified() }
     }

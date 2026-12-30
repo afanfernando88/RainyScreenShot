@@ -449,6 +449,9 @@ class RecordingEngine @Inject constructor(
     /** 历史遗留私有录制目录（`Android/data/<pkg>/files/Recordings`）。 */
     fun legacyRecordingsDir(): File = File(shellExecutor.outputRootDir(), DIR_RECORDINGS)
 
+    /** App 是否已获授直接读取公共录屏目录的权限。 */
+    fun canReadPublicVideos(): Boolean = shellExecutor.hasMediaVideoReadPermission()
+
     /** 通过 shell 列举公共目录中的 `rainy_rec_*.mp4`（未授权 `READ_MEDIA_VIDEO` 时恢复兜底）。 */
     suspend fun listPublicRecordingsViaShell(): List<ShellExecutor.ShellFileEntry> =
         shellExecutor.listFilesViaShell(

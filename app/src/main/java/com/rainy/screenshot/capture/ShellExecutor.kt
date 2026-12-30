@@ -316,6 +316,18 @@ class ShellExecutor @Inject constructor(
     /** 公共输出目录（`/storage/emulated/0/Movies/Rainy/`）。 */
     fun publicOutputDir(): File = File(PUBLIC_OUTPUT_DIR_PATH)
 
+    /** App 是否已获授直接读取公共视频目录所需的媒体权限。 */
+    fun hasMediaVideoReadPermission(): Boolean {
+        val perm = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            android.Manifest.permission.READ_MEDIA_VIDEO
+        } else {
+            android.Manifest.permission.READ_EXTERNAL_STORAGE
+        }
+        return androidx.core.content.ContextCompat.checkSelfPermission(
+            appContext, perm
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
     /** 构建公共输出目录下的目标文件（不创建文件/目录，目录由 shell `mkdir -p` 创建）。 */
     fun newPublicOutputFile(fileName: String): File = File(publicOutputDir(), fileName)
 
