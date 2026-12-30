@@ -72,12 +72,6 @@ class SettingsStore @Inject constructor(
         // 截屏
         private val KEY_SS_FORMAT = stringPreferencesKey("ss_format")
         private val KEY_SS_DISPLAY_ID = stringPreferencesKey("ss_display_id")
-
-        /** 码率可选档位（Mbps） */
-        val BITRATE_OPTIONS = listOf(1, 4, 8, 12, 16, 24, 32)
-
-        /** 时长可选档位（秒），0 = 不限 */
-        val TIME_LIMIT_OPTIONS = listOf(0, 15, 30, 60, 180, 300, 600)
     }
 
     /* ── 读（Flow 形式，UI 侧 collect） ── */
