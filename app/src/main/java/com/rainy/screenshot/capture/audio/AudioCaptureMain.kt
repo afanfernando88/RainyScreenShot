@@ -57,7 +57,6 @@ object AudioCaptureMain {
     private const val CODEC_TIMEOUT_US = 10_000L
     private const val EOS_WAIT_TIMEOUT_MS = 2_000L
 
-    private const val MODE_AUTO = "auto"
     private const val MODE_PLAYBACK = "playback"
     private const val MODE_SUBMIX = "submix"
 
