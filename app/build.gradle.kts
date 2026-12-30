@@ -61,7 +61,8 @@ android {
             isMinifyEnabled = false
         }
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             // 仅在 release.jks（或 CI fallback）存在时挂接签名
             signingConfig = signingConfigs.findByName("release")
             proguardFiles(

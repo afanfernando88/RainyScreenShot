@@ -1,0 +1,44 @@
+# Baseline Profile for RainyScreenShot
+# Uses exact ART HRF class/method rules for compatibility with AGP profgen + R8.
+
+# App entry & Hilt components
+HSPLcom/rainy/screenshot/RainyScreenShotApplication;->onCreate()V
+HSPLcom/rainy/screenshot/MainActivity;->onCreate(Landroid/os/Bundle;)V
+Lcom/rainy/screenshot/RainyScreenShotApplication;
+Lcom/rainy/screenshot/MainActivity;
+Lcom/rainy/screenshot/Hilt_RainyScreenShotApplication;
+Lcom/rainy/screenshot/Hilt_MainActivity;
+
+# UI: navigation, background, theme, screens
+Lcom/rainy/screenshot/ui/RainyScreenShotNavHostKt;
+Lcom/rainy/screenshot/ui/components/RainyBackgroundKt;
+Lcom/rainy/screenshot/ui/theme/ColorKt;
+Lcom/rainy/screenshot/ui/theme/ThemeKt;
+Lcom/rainy/screenshot/ui/theme/TypeKt;
+Lcom/rainy/screenshot/ui/home/HomeScreenKt;
+Lcom/rainy/screenshot/ui/home/HomeViewModel;
+Lcom/rainy/screenshot/ui/history/HistoryScreenKt;
+Lcom/rainy/screenshot/ui/history/HistoryViewModel;
+Lcom/rainy/screenshot/ui/history/CaptureItem;
+Lcom/rainy/screenshot/ui/settings/SettingsScreenKt;
+Lcom/rainy/screenshot/ui/settings/SettingsViewModel;
+Lcom/rainy/screenshot/ui/preview/PreviewActivity;
+
+# Core capture, session, settings, overlay, triggers, utils
+Lcom/rainy/screenshot/capture/BallHiderRegistry;
+Lcom/rainy/screenshot/capture/RecordingEngine;
+Lcom/rainy/screenshot/capture/RemoteProcessAdapter;
+Lcom/rainy/screenshot/capture/ScreenshotEngine;
+Lcom/rainy/screenshot/capture/ShellExecutor;
+Lcom/rainy/screenshot/session/RecordingSessionManager;
+Lcom/rainy/screenshot/data/local/SettingsStore;
+Lcom/rainy/screenshot/overlay/FloatingBallController;
+Lcom/rainy/screenshot/overlay/FloatingBallService;
+Lcom/rainy/screenshot/trigger/RecordTileService;
+Lcom/rainy/screenshot/trigger/ScreenshotTileService;
+Lcom/rainy/screenshot/util/LocaleCompat;
+
+# Shizuku & Porter bridge startup path
+Lrikka/shizuku/Shizuku;
+Lrikka/shizuku/ShizukuProvider;
+Leu/darken/porter/bridge/PorterShizukuBridge;
