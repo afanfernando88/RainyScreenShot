@@ -25,7 +25,7 @@ import rikka.shizuku.ShizukuProvider
  */
 @Singleton
 class ShellExecutor @Inject constructor(
-    @ApplicationContext private val appContext: Context
+    @param:ApplicationContext private val appContext: Context
 ) {
 
     companion object {

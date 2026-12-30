@@ -9,7 +9,6 @@ import android.graphics.PixelFormat
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
@@ -182,12 +181,7 @@ class FloatingBallService : Service() {
     }
 
     private fun overlayType(): Int =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
 
     @SuppressLint("InflateParams")
     private fun addToWindow() {
@@ -234,20 +228,11 @@ class FloatingBallService : Service() {
     /** 拖动范围限制：球整体始终留在屏幕可见区域内，防止把球拖丢。 */
     private fun clampBallPosition(x: Int, y: Int): Pair<Int, Int> {
         val ballPx = (BALL_SIZE_DP * resources.displayMetrics.density).toInt()
-        // 统一尺寸源：R+ 用 maximumWindowMetrics（全屏，含系统栏），旧 API 回退
-        val screenW: Int
-        val screenH: Int
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val bounds = (getSystemService(WINDOW_SERVICE) as WindowManager)
-                .maximumWindowMetrics.bounds
-            screenW = bounds.width()
-            screenH = bounds.height()
-        } else {
-            @Suppress("DEPRECATION")
-            screenW = resources.displayMetrics.widthPixels
-            @Suppress("DEPRECATION")
-            screenH = resources.displayMetrics.heightPixels
-        }
+        // 统一尺寸源：maximumWindowMetrics（全屏，含系统栏；minSdk 31）
+        val bounds = (getSystemService(WINDOW_SERVICE) as WindowManager)
+            .maximumWindowMetrics.bounds
+        val screenW = bounds.width()
+        val screenH = bounds.height()
         // Gravity.END 坐标系（与 showMenu 的 ballAbsLeft 反演同源）：
         // x = 屏幕右缘到球右缘的距离 → 全可见区间 [0, screenW - ballPx]
         val clampedX = x.coerceIn(0, (screenW - ballPx).coerceAtLeast(0))
@@ -336,21 +321,11 @@ class FloatingBallService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             val ballParams = ballView.tag as WindowManager.LayoutParams
-            // 尺寸源统一：与 clampBallPosition 同源（R+ maximumWindowMetrics，
-            // 旧 API displayMetrics；此前两处混用，审计卫生级 14）
-            val screenW: Int
-            val screenH: Int
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val bounds = (getSystemService(WINDOW_SERVICE) as WindowManager)
-                    .maximumWindowMetrics.bounds
-                screenW = bounds.width()
-                screenH = bounds.height()
-            } else {
-                @Suppress("DEPRECATION")
-                screenW = resources.displayMetrics.widthPixels
-                @Suppress("DEPRECATION")
-                screenH = resources.displayMetrics.heightPixels
-            }
+            // 尺寸源统一：与 clampBallPosition 同源（maximumWindowMetrics；minSdk 31）
+            val bounds = (getSystemService(WINDOW_SERVICE) as WindowManager)
+                .maximumWindowMetrics.bounds
+            val screenW = bounds.width()
+            val screenH = bounds.height()
             val ballPx = (BALL_SIZE_DP * density).toInt()
             // x 反演成绝对坐标：球距右缘 x，则球左缘绝对坐标 = screenW - x - ballSize
             val ballAbsLeft = screenW - ballParams.x - ballPx
@@ -373,7 +348,8 @@ class FloatingBallService : Service() {
                 y = (ballAbsTop - menuH).toInt().coerceAtLeast(0)
             }
         }
-        // 菜单容器监听 OUTSIDE：点菜单之外任意处收起
+        // 菜单容器监听 OUTSIDE：点菜单之外任意处收起（不处理点击，仅响应外部触摸）
+        @Suppress("ClickableViewAccessibility")
         container.setOnTouchListener { _, event ->
             if (event.action == MotionEvent.ACTION_OUTSIDE) {
                 outsideDismissAt = System.currentTimeMillis()
@@ -581,6 +557,35 @@ private class BallFaceView(context: android.content.Context) : View(context) {
     /** 图形与描边白。 */
     private val pureWhite = 0xFFFFFFFF.toInt()
 
+    private val density = resources.displayMetrics.density
+
+    private val facePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var pinkShader: RadialGradient? = null
+    private var redShader: RadialGradient? = null
+
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * density
+        color = pureWhite
+    }
+
+    private val bracketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 2.4f * density
+        color = strawberryPink
+    }
+
+    private val recPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = pureWhite
+        style = Paint.Style.FILL
+    }
+
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = strawberryPink
+        style = Paint.Style.FILL
+    }
+
     @Volatile
     private var recording = false
 
@@ -590,42 +595,45 @@ private class BallFaceView(context: android.content.Context) : View(context) {
         postInvalidateOnAnimation()
     }
 
+    override fun performClick(): Boolean {
+        super.performClick()
+        return true
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w <= 0) return
+        val wf = w.toFloat()
+        val cx = wf / 2f
+        val cy = wf / 2f
+        val radius = wf / 2f
+        pinkShader = RadialGradient(
+            cx, cy - radius * 0.3f, radius * 1.15f,
+            pinkCenter, pinkEdge, Shader.TileMode.CLAMP
+        )
+        redShader = RadialGradient(
+            cx, cy - radius * 0.3f, radius * 1.15f,
+            redCenter, redEdge, Shader.TileMode.CLAMP
+        )
+    }
+
     override fun onDraw(canvas: Canvas) {
-        val density = resources.displayMetrics.density
         val w = width.toFloat()
         val cx = w / 2f
         val cy = w / 2f
         val radius = w / 2f
 
         // 1. 球体：樱粉画布微渐变（光源正上方，上亮下暗的微妙立体感）
-        val facePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                cx, cy - radius * 0.3f, radius * 1.15f,
-                if (recording) redCenter else pinkCenter,
-                if (recording) redEdge else pinkEdge,
-                Shader.TileMode.CLAMP
-            )
-        }
+        facePaint.shader = if (recording) redShader else pinkShader
         canvas.drawCircle(cx, cy, radius, facePaint)
 
         // 2. 细白描边：浅色/粉色壁纸下的边界保险
-        val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 1.5f * density
-            color = pureWhite
-        }
         canvas.drawCircle(cx, cy, radius - strokePaint.strokeWidth / 2f, strokePaint)
 
         // 3. 对焦取景框：四角 L 线（「截取」隐喻，圆头端点更精致）
         //    草莓粉主角色（家族「浅粉画布 + 草莓粉主角」层次，与启动图标前景同源）
         val half = w * 0.21f          // 取景框半边长
         val arm = half * 0.75f        // L 线臂长
-        val bracketPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-            strokeWidth = 2.4f * density
-            color = strawberryPink
-        }
         // 左上角
         canvas.drawLine(cx - half, cy - half + arm, cx - half, cy - half, bracketPaint)
         canvas.drawLine(cx - half, cy - half, cx - half + arm, cy - half, bracketPaint)
@@ -644,10 +652,6 @@ private class BallFaceView(context: android.content.Context) : View(context) {
             // REC 方块缩至 0.17w：与四角线（0.21w）保持视觉间隙，
             // 避免白色笔画相连合并（审计体验级 1）
             val side = w * 0.17f
-            val recPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = pureWhite
-                style = Paint.Style.FILL
-            }
             canvas.drawRoundRect(
                 cx - side, cy - side, cx + side, cy + side,
                 2.5f * density, 2.5f * density,
@@ -655,10 +659,6 @@ private class BallFaceView(context: android.content.Context) : View(context) {
             )
         } else {
             val dotRadius = w * 0.085f
-            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = strawberryPink
-                style = Paint.Style.FILL
-            }
             canvas.drawCircle(cx, cy, dotRadius, dotPaint)
         }
     }

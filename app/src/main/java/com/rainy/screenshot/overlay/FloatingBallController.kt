@@ -22,7 +22,7 @@ import kotlinx.coroutines.launch
  */
 @Singleton
 class FloatingBallController @Inject constructor(
-    @ApplicationContext private val appContext: Context,
+    @param:ApplicationContext private val appContext: Context,
     private val shellExecutor: ShellExecutor,
     private val settingsStore: SettingsStore
 ) {

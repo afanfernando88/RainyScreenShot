@@ -46,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -70,7 +71,7 @@ import kotlinx.coroutines.launch
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    @param:dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
     private val shellExecutor: com.rainy.screenshot.capture.ShellExecutor,
     private val screenshotEngine: com.rainy.screenshot.capture.ScreenshotEngine,
     private val recordingSessionManager: RecordingSessionManager,
@@ -585,7 +586,7 @@ private fun BallSwitchCard(
                             context.startActivity(
                                 android.content.Intent(
                                     android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    android.net.Uri.parse("package:${context.packageName}")
+                                    "package:${context.packageName}".toUri()
                                 ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                             )
                         }

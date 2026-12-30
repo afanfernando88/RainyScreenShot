@@ -55,7 +55,7 @@ private const val KEY = "floating_ball_enabled"
 
 @Singleton
 class SettingsStore @Inject constructor(
-    @ApplicationContext private val context: Context
+    @param:ApplicationContext private val context: Context
 ) {
 
     private val dataStore: DataStore<Preferences> = context.rainySettingsDataStore

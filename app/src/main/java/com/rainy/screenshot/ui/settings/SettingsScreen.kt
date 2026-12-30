@@ -1,7 +1,7 @@
 package com.rainy.screenshot.ui.settings
 
 import android.content.Intent
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -318,7 +318,7 @@ fun SettingsScreen(
                             context.startActivity(
                                 Intent(
                                     android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.parse("package:${context.packageName}")
+                                    "package:${context.packageName}".toUri()
                                 )
                             )
                         }
@@ -552,9 +552,7 @@ fun SettingsScreen(
                                 context.startActivity(
                                     Intent(
                                         android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        android.net.Uri.parse(
-                                            "package:${context.packageName}"
-                                        )
+                                        "package:${context.packageName}".toUri()
                                     ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 )
                             }
