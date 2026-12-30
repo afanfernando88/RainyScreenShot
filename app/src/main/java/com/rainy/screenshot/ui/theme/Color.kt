@@ -24,15 +24,10 @@ val InkOutline = Color(0xFFD9CFD3)        // 暖灰（分隔线 / 描边）
 
 // ─── 状态色 ───
 val StatusGreen = Color(0xFF66BB6A)       // 正常
-val StatusOrange = Color(0xFFFFA726)      // 注意
 val StatusRed = Color(0xFFE91E63)         // 错误 / 异常
-val StatusBlue = Color(0xFF64B5F6)        // 信息
 
 // ─── 暗色模式 ───
 val DarkBackground = Color(0xFF1F1419)    // 暖深背景
 val DarkSurface = Color(0xFF2A1F25)       // 卡片
 val DarkOnSurface = Color(0xFFEFE0E5)     // 卡片文本
 val DarkPrimary = Color(0xFFFFB3C6)       // 暗色下主色更亮
-val DarkInkWarm = Color(0xFFEFE0E5)
-val DarkInkMuted = Color(0xFFC9B8BE)
-val DarkInkOutline = Color(0xFF4D3A42)

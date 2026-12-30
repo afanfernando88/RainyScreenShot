@@ -88,12 +88,3 @@ fun RainyScreenShotTheme(
         content = content
     )
 }
-
-/**
- * 暗色模式自适应的文本颜色。
- */
-@Composable
-fun inkWarm(): Color = if (isSystemInDarkTheme()) DarkInkWarm else InkWarm
-
-@Composable
-fun inkMuted(): Color = if (isSystemInDarkTheme()) DarkInkMuted else InkMuted
