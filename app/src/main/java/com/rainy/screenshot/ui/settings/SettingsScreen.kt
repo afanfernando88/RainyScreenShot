@@ -57,9 +57,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rainy.screenshot.BuildConfig
 import com.rainy.screenshot.R
-import com.rainy.screenshot.capture.AvcProfile
 import com.rainy.screenshot.capture.RecordConfig
-import com.rainy.screenshot.capture.VideoCodec
 import com.rainy.screenshot.capture.ScreenshotConfig
 import com.rainy.screenshot.capture.ScreenshotFormat
 import com.rainy.screenshot.capture.ServiceBackend
@@ -178,34 +176,6 @@ class SettingsViewModel @Inject constructor(
         settingsStore.setRecordConfig(recordConfig.value.copy(recordAudio = enabled))
     }
 
-    fun setUseScreenrecord(enabled: Boolean) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(useScreenrecord = enabled))
-    }
-
-    fun setVideoCodec(codec: VideoCodec) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(videoCodec = codec))
-    }
-
-    fun setAvcProfile(profile: AvcProfile) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(avcProfile = profile))
-    }
-
-    fun setAvcRefFrames(frames: Int) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(avcRefFrames = frames))
-    }
-
-    fun setAvcCabac(enabled: Boolean) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(avcCabac = enabled))
-    }
-
-    fun setAudioBitrate(kbps: Int) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(audioBitRateKbps = kbps))
-    }
-
-    fun setSaveWavSidecar(enabled: Boolean) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(saveWavSidecar = enabled))
-    }
-
     fun setScreenshotFormat(format: ScreenshotFormat) = launchEdit {
         settingsStore.setScreenshotConfig(screenshotConfig.value.copy(format = format))
     }
@@ -235,8 +205,6 @@ private val SIZE_REGEX = Regex("^\\d+x\\d+$")
 
 /** 码率档位文案（Mbps） */
 private val BITRATE_LABELS = listOf("1", "4", "8", "12", "16", "24", "32")
-private val AUDIO_BITRATE_LABELS = RecordConfig.SUPPORTED_AUDIO_BITRATES_KBPS.map { "$it" }
-private val REF_FRAME_VALUES = RecordConfig.SUPPORTED_REF_FRAMES
 
 /** 时长档位：秒 → 资源 id（0 = 「不限」档：normalized() 层封顶 1 小时自动收尾） */
 private val TIME_LIMIT_LABELS = listOf(
@@ -324,14 +292,7 @@ fun SettingsScreen(
                 onTimeLimitChange = viewModel::setTimeLimit,
                 onDisplayIdChange = viewModel::setRecordDisplayId,
                 onBugreportChange = viewModel::setBugreport,
-                onRecordAudioChange = viewModel::setRecordAudio,
-                onUseScreenrecordChange = viewModel::setUseScreenrecord,
-                onVideoCodecChange = viewModel::setVideoCodec,
-                onAvcProfileChange = viewModel::setAvcProfile,
-                onAvcRefFramesChange = viewModel::setAvcRefFrames,
-                onAvcCabacChange = viewModel::setAvcCabac,
-                onAudioBitrateChange = viewModel::setAudioBitrate,
-                onSaveWavChange = viewModel::setSaveWavSidecar
+                onRecordAudioChange = viewModel::setRecordAudio
             )
 
             ScreenshotSection(
@@ -495,14 +456,7 @@ private fun RecordSection(
     onTimeLimitChange: (Int) -> Unit,
     onDisplayIdChange: (String) -> Unit,
     onBugreportChange: (Boolean) -> Unit,
-    onRecordAudioChange: (Boolean) -> Unit,
-    onUseScreenrecordChange: (Boolean) -> Unit,
-    onVideoCodecChange: (VideoCodec) -> Unit,
-    onAvcProfileChange: (AvcProfile) -> Unit,
-    onAvcRefFramesChange: (Int) -> Unit,
-    onAvcCabacChange: (Boolean) -> Unit,
-    onAudioBitrateChange: (Int) -> Unit,
-    onSaveWavChange: (Boolean) -> Unit
+    onRecordAudioChange: (Boolean) -> Unit
 ) {
     val timeLimitLabels = TIME_LIMIT_LABELS.map { stringResource(it) }
     val selectedTimeIndex = TIME_LIMIT_VALUES.indexOf(config.timeLimitSec)
@@ -513,72 +467,6 @@ private fun RecordSection(
     }
 
     SectionCard(stringResource(R.string.settings_record_section)) {
-        SwitchSettingRow(
-            title = stringResource(R.string.settings_use_screenrecord_title),
-            description = stringResource(R.string.settings_use_screenrecord_desc),
-            checked = config.useScreenrecord,
-            onCheckedChange = onUseScreenrecordChange
-        )
-        if (config.useScreenrecord) {
-            Spacer(Modifier.height(12.dp))
-            val codecLabels = listOf(
-                stringResource(R.string.settings_codec_avc),
-                stringResource(R.string.settings_codec_hevc)
-            )
-            val selectedCodecLabel =
-                if (config.videoCodec == VideoCodec.AVC) codecLabels[0] else codecLabels[1]
-            ChoiceChips(
-                label = stringResource(R.string.settings_video_codec_label),
-                options = codecLabels,
-                selectedValue = selectedCodecLabel,
-                onSelect = { v ->
-                    onVideoCodecChange(if (v == codecLabels[1]) VideoCodec.HEVC else VideoCodec.AVC)
-                }
-            )
-            if (config.videoCodec == VideoCodec.AVC) {
-                Spacer(Modifier.height(12.dp))
-                val profileLabels = listOf(
-                    stringResource(R.string.settings_avc_profile_high),
-                    stringResource(R.string.settings_avc_profile_baseline)
-                )
-                val selectedProfileLabel =
-                    if (config.avcProfile == AvcProfile.HIGH) profileLabels[0] else profileLabels[1]
-                ChoiceChips(
-                    label = stringResource(R.string.settings_avc_profile_label),
-                    options = profileLabels,
-                    selectedValue = selectedProfileLabel,
-                    onSelect = { v ->
-                        onAvcProfileChange(
-                            if (v == profileLabels[1]) AvcProfile.BASELINE else AvcProfile.HIGH
-                        )
-                    }
-                )
-                if (config.avcProfile == AvcProfile.HIGH) {
-                    Spacer(Modifier.height(12.dp))
-                    val refLabels = remember { REF_FRAME_VALUES.map { it.toString() } }
-                    ChoiceChips(
-                        label = stringResource(R.string.settings_avc_ref_label),
-                        options = refLabels,
-                        selectedValue = config.avcRefFrames.toString(),
-                        onSelect = { v -> onAvcRefFramesChange(v.toInt()) }
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    SwitchSettingRow(
-                        title = stringResource(R.string.settings_avc_cabac_title),
-                        description = stringResource(R.string.settings_avc_cabac_desc),
-                        checked = config.avcCabac,
-                        onCheckedChange = onAvcCabacChange
-                    )
-                }
-            }
-            Text(
-                stringResource(R.string.settings_video_codec_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Spacer(Modifier.height(12.dp))
-
         ChoiceChips(
             label = stringResource(R.string.settings_bitrate),
             options = BITRATE_LABELS,
@@ -633,22 +521,6 @@ private fun RecordSection(
             description = stringResource(R.string.settings_audio_desc),
             checked = config.recordAudio,
             onCheckedChange = onRecordAudioChange
-        )
-        Spacer(Modifier.height(12.dp))
-
-        ChoiceChips(
-            label = stringResource(R.string.settings_audio_bitrate_label),
-            options = AUDIO_BITRATE_LABELS,
-            selectedValue = config.audioBitRateKbps.toString(),
-            onSelect = { onAudioBitrateChange(it.toInt()) }
-        )
-        Spacer(Modifier.height(12.dp))
-
-        SwitchSettingRow(
-            title = stringResource(R.string.settings_save_wav_title),
-            description = stringResource(R.string.settings_save_wav_desc),
-            checked = config.saveWavSidecar,
-            onCheckedChange = onSaveWavChange
         )
         Spacer(Modifier.height(6.dp))
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {

@@ -148,7 +148,7 @@ class RecordingEngine @Inject constructor(
 
         // Audio starts first so the MP4 audio track begins at 0 (the muxer drops the extra
         // lead-in). A late audio track leaves a leading gap that some players ignore.
-        val audioStart = if (config.recordAudio || config.saveWavSidecar) {
+        val audioStart = if (config.recordAudio) {
             val audioLimit = if (config.timeLimitSec > 0) config.timeLimitSec + 10 else 3610
             startAudioCapture(out, config.copy(timeLimitSec = audioLimit))
         } else {
@@ -678,17 +678,6 @@ class RecordingEngine @Inject constructor(
             append(mode)
             append(' ')
             append(config.timeLimitSec)
-            append(' ')
-            append(config.audioBitRateKbps)
-            append(' ')
-            val wavPath = if (config.saveWavSidecar) {
-                File(videoOut.parentFile ?: File(tmpDir), "$stem.wav").absolutePath
-            } else {
-                ""
-            }
-            append(ShellExecutor.shellQuote(wavPath))
-            append(' ')
-            append(if (config.recordAudio) "1" else "0")
             append(" 1>/dev/null 2>&1 &")
         }
 
@@ -801,11 +790,6 @@ class RecordingEngine @Inject constructor(
             val err = metaMap["error"] ?: "internal audio capture failed"
             cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
             return err
-        }
-
-        if (!session.config.recordAudio) {
-            cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
-            return null
         }
 
         val audioSize = audioOut.length().let {

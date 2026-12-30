@@ -91,39 +91,13 @@ data class ScreenshotConfig(
  * @param bugreport 叠加 bugreport 信息（时间戳 overlay）
  * @param recordAudio 同步录制内部音频（经 shell uid 捕获并合入 MP4，非麦克风）
  */
-/** 目标视频编码格式偏好（screenrecord v1.4 固定输出 H.264/AVC）。 */
-enum class VideoCodec {
-    AVC,
-    HEVC
-}
-
-/** H.264/AVC 编码 Profile 偏好。 */
-enum class AvcProfile {
-    HIGH,
-    BASELINE
-}
-
 data class RecordConfig(
     val size: String? = null,
     val bitRateMbps: Int? = 8,
     val timeLimitSec: Int = 180,
     val displayId: Long? = null,
     val bugreport: Boolean = false,
-    val recordAudio: Boolean = false,
-    /** 使用 screenrecord 作为视频引擎（ON = screenrecord，OFF = 非 screenrecord 偏好）。 */
-    val useScreenrecord: Boolean = true,
-    /** 目标视频编码格式（默认 AVC；仅保存偏好，screenrecord v1.4 无切换参数）。 */
-    val videoCodec: VideoCodec = VideoCodec.AVC,
-    /** AVC Profile（默认 High）。 */
-    val avcProfile: AvcProfile = AvcProfile.HIGH,
-    /** AVC High Profile 参考帧数量（0 / 1 / 2，默认 1）。 */
-    val avcRefFrames: Int = 1,
-    /** AVC High Profile CABAC 开关（默认开启）。 */
-    val avcCabac: Boolean = true,
-    /** 内部音频 AAC-LC 码率（kbps，实际传给 AudioCaptureMain 生效）。 */
-    val audioBitRateKbps: Int = 160,
-    /** 另存独立未压缩 WAV (pcm_s16le) 文件，可独立于 AAC 开关启用。 */
-    val saveWavSidecar: Boolean = false
+    val recordAudio: Boolean = false
 ) {
     companion object {
         val DEFAULT = RecordConfig()
@@ -143,12 +117,6 @@ data class RecordConfig(
          * （最长档 10m + 「不限」≈ 远超 10m 的诉求），用户在场可随时手动停。
          */
         const val UNLIMITED_CEILING_SEC = 3_600
-
-        /** 支持的 AAC-LC 音频码率档位（kbps）。 */
-        val SUPPORTED_AUDIO_BITRATES_KBPS = listOf(128, 160, 192, 256, 320)
-
-        /** 支持的 AVC High Profile 参考帧档位（0 = 关闭）。 */
-        val SUPPORTED_REF_FRAMES = listOf(0, 1, 2)
     }
 
     /** 生成 screenrecord 参数段（不含输出文件名） */
@@ -174,8 +142,6 @@ data class RecordConfig(
             UNLIMITED_CEILING_SEC
         } else {
             timeLimitSec.coerceIn(1, TIME_LIMIT_MAX_SEC)
-        },
-        avcRefFrames = avcRefFrames.takeIf { it in SUPPORTED_REF_FRAMES } ?: 1,
-        audioBitRateKbps = audioBitRateKbps.takeIf { it in SUPPORTED_AUDIO_BITRATES_KBPS } ?: 160
+        }
     )
 }

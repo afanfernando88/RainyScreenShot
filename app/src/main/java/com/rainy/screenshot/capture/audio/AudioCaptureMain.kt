@@ -92,7 +92,7 @@ object AudioCaptureMain {
     fun main(args: Array<String>) {
         if (args.size < 5) {
             System.err.println(
-                "Usage: AudioCaptureMain <outM4a> <metaFile> <stopFile> <mode> <timeLimitSec> [bitRateKbps] [wavOut] [encodeAac:1|0]"
+                "Usage: AudioCaptureMain <outM4a> <metaFile> <stopFile> <mode> <timeLimitSec>"
             )
             kotlin.system.exitProcess(2)
         }
@@ -102,9 +102,6 @@ object AudioCaptureMain {
         val stopFile = File(args[2])
         val requestedMode = args[3].lowercase()
         val timeLimitSec = args[4].toIntOrNull()?.coerceAtLeast(1) ?: 180
-        val audioBitRateBps = (args.getOrNull(5)?.toIntOrNull()?.coerceIn(64, 512) ?: 160) * 1000
-        val wavOutFile = args.getOrNull(6)?.takeIf { it.isNotBlank() }?.let { File(it) }
-        val encodeAac = args.getOrNull(7) != "0"
 
         val stopRequested = AtomicBoolean(false)
         val cleanupDone = CountDownLatch(1)
@@ -131,8 +128,6 @@ object AudioCaptureMain {
         var codec: MediaCodec? = null
         var muxer: MediaMuxer? = null
         var muxerStarted = false
-        var wavRaf: java.io.RandomAccessFile? = null
-        var wavDataBytes = 0L
         var exitCode = 0
 
         try {
@@ -147,40 +142,23 @@ object AudioCaptureMain {
                 )
             }
 
-            if (encodeAac) {
-                val format = MediaFormat.createAudioFormat(
-                    MediaFormat.MIMETYPE_AUDIO_AAC,
-                    SAMPLE_RATE,
-                    CHANNEL_COUNT
-                ).apply {
-                    setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                    setInteger(MediaFormat.KEY_BIT_RATE, audioBitRateBps)
-                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, READ_BUFFER_BYTES * 4)
-                }
-
-                codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-                codec.start()
-                log("AAC-LC encoder started (${SAMPLE_RATE}Hz ${CHANNEL_COUNT}ch ${audioBitRateBps}bps)")
-
-                muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            } else {
-                log("WAV-only mode enabled (AAC encoder skipped)")
+            // Prepare AAC-LC 48 kHz stereo 160 kbps encoder
+            val format = MediaFormat.createAudioFormat(
+                MediaFormat.MIMETYPE_AUDIO_AAC,
+                SAMPLE_RATE,
+                CHANNEL_COUNT
+            ).apply {
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_BIT_RATE, BIT_RATE)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, READ_BUFFER_BYTES * 4)
             }
 
-            if (wavOutFile != null) {
-                runCatching {
-                    wavOutFile.parentFile?.mkdirs()
-                    if (wavOutFile.exists()) wavOutFile.delete()
-                    wavRaf = java.io.RandomAccessFile(wavOutFile, "rw").apply {
-                        write(ByteArray(44))
-                    }
-                    log("WAV sidecar opened: ${wavOutFile.absolutePath}")
-                }.onFailure { err ->
-                    log("WAV sidecar open failed: ${err.message}")
-                    wavRaf = null
-                }
-            }
+            codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            log("AAC-LC encoder started (${SAMPLE_RATE}Hz ${CHANNEL_COUNT}ch ${BIT_RATE}bps)")
+
+            muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
 
             audioRecord.startRecording()
             if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
@@ -212,51 +190,12 @@ object AudioCaptureMain {
                     stopFile.exists() ||
                     System.currentTimeMillis() >= deadlineMs
 
-                if (!encodeAac) {
-                    if (shouldStop) {
-                        outputDone = true
-                        break
-                    }
-                    val bytesRead = audioRecord.read(
-                        pcmBuffer,
-                        0,
-                        pcmBuffer.size,
-                        AudioRecord.READ_NON_BLOCKING
-                    )
-                    if (bytesRead > 0) {
-                        val aligned = bytesRead - (bytesRead % BYTES_PER_FRAME)
-                        if (aligned > 0) {
-                            wavRaf?.let { raf ->
-                                runCatching {
-                                    raf.write(pcmBuffer, 0, aligned)
-                                    wavDataBytes += aligned
-                                }.onFailure { err ->
-                                    log("WAV sidecar write failed: ${err.message}")
-                                    runCatching { raf.close() }
-                                    wavRaf = null
-                                }
-                            }
-                            totalFrames += aligned / BYTES_PER_FRAME
-                        }
-                    } else if (bytesRead < 0) {
-                        throw IllegalStateException(
-                            "AudioRecord.read error: $bytesRead (mode=${capture.actualMode})"
-                        )
-                    } else {
-                        runCatching { Thread.sleep(5L) }
-                    }
-                    continue
-                }
-
-                val activeCodec = codec!!
-                val activeMuxer = muxer!!
-
                 if (!eosSent) {
                     if (shouldStop && pendingBytes == 0) {
-                        val inputIndex = activeCodec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                        val inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                         if (inputIndex >= 0) {
                             val ptsUs = totalFrames * 1_000_000L / SAMPLE_RATE
-                            activeCodec.queueInputBuffer(
+                            codec.queueInputBuffer(
                                 inputIndex,
                                 0,
                                 0,
@@ -281,16 +220,6 @@ object AudioCaptureMain {
                             if (bytesRead > 0) {
                                 val aligned = bytesRead - (bytesRead % BYTES_PER_FRAME)
                                 if (aligned > 0) {
-                                    wavRaf?.let { raf ->
-                                        runCatching {
-                                            raf.write(pcmBuffer, 0, aligned)
-                                            wavDataBytes += aligned
-                                        }.onFailure { err ->
-                                            log("WAV sidecar write failed: ${err.message}")
-                                            runCatching { raf.close() }
-                                            wavRaf = null
-                                        }
-                                    }
                                     pendingOffset = 0
                                     pendingBytes = aligned
                                     if (totalFrames == 0L) {
@@ -305,9 +234,9 @@ object AudioCaptureMain {
                         }
 
                         if (pendingBytes > 0) {
-                            val inputIndex = activeCodec.dequeueInputBuffer(CODEC_TIMEOUT_US)
+                            val inputIndex = codec.dequeueInputBuffer(CODEC_TIMEOUT_US)
                             if (inputIndex >= 0) {
-                                val inputBuffer = activeCodec.getInputBuffer(inputIndex)
+                                val inputBuffer = codec.getInputBuffer(inputIndex)
                                 if (inputBuffer != null) {
                                     inputBuffer.clear()
                                     val maxCopy =
@@ -317,11 +246,11 @@ object AudioCaptureMain {
                                         inputBuffer.put(pcmBuffer, pendingOffset, toCopy)
                                         val ptsUs = totalFrames * 1_000_000L / SAMPLE_RATE
                                         totalFrames += toCopy / BYTES_PER_FRAME
-                                        activeCodec.queueInputBuffer(inputIndex, 0, toCopy, ptsUs, 0)
+                                        codec.queueInputBuffer(inputIndex, 0, toCopy, ptsUs, 0)
                                         pendingOffset += toCopy
                                         pendingBytes -= toCopy
                                     } else {
-                                        activeCodec.queueInputBuffer(
+                                        codec.queueInputBuffer(
                                             inputIndex,
                                             0,
                                             0,
@@ -330,7 +259,7 @@ object AudioCaptureMain {
                                         )
                                     }
                                 } else {
-                                    activeCodec.queueInputBuffer(
+                                    codec.queueInputBuffer(
                                         inputIndex,
                                         0,
                                         0,
@@ -346,7 +275,7 @@ object AudioCaptureMain {
                 // Drain encoded AAC-LC output frames into MediaMuxer
                 var drainedAny = false
                 while (true) {
-                    val outputIndex = activeCodec.dequeueOutputBuffer(
+                    val outputIndex = codec.dequeueOutputBuffer(
                         bufferInfo,
                         if (eosSent) CODEC_TIMEOUT_US else 0L
                     )
@@ -356,27 +285,27 @@ object AudioCaptureMain {
                             if (muxerStarted) {
                                 throw IllegalStateException("Encoder output format changed twice")
                             }
-                            muxerTrackIndex = activeMuxer.addTrack(activeCodec.outputFormat)
-                            activeMuxer.start()
+                            muxerTrackIndex = muxer.addTrack(codec.outputFormat)
+                            muxer.start()
                             muxerStarted = true
                             drainedAny = true
-                            log("muxer started track=$muxerTrackIndex format=${activeCodec.outputFormat}")
+                            log("muxer started track=$muxerTrackIndex format=${codec.outputFormat}")
                         }
                         outputIndex >= 0 -> {
                             drainedAny = true
-                            val encoded = activeCodec.getOutputBuffer(outputIndex)
+                            val encoded = codec.getOutputBuffer(outputIndex)
                             if (encoded != null &&
                                 (bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
                             ) {
                                 if (bufferInfo.size > 0 && muxerStarted) {
                                     encoded.position(bufferInfo.offset)
                                     encoded.limit(bufferInfo.offset + bufferInfo.size)
-                                    activeMuxer.writeSampleData(muxerTrackIndex, encoded, bufferInfo)
+                                    muxer.writeSampleData(muxerTrackIndex, encoded, bufferInfo)
                                     writtenSamples++
                                 }
                             }
                             val isEos = (bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                            activeCodec.releaseOutputBuffer(outputIndex, false)
+                            codec.releaseOutputBuffer(outputIndex, false)
                             if (isEos) {
                                 outputDone = true
                                 break
@@ -398,39 +327,23 @@ object AudioCaptureMain {
                 }
             }
 
-            wavRaf?.let { raf ->
-                runCatching {
-                    writeWavHeader(raf, wavDataBytes, SAMPLE_RATE, CHANNEL_COUNT, 16)
-                    raf.close()
-                    log("WAV sidecar finalized: bytes=$wavDataBytes")
-                }.onFailure { err ->
-                    log("WAV sidecar finalize failed: ${err.message}")
-                    runCatching { raf.close() }
-                }
-                wavRaf = null
+            if (totalFrames == 0L || writtenSamples == 0L || !muxerStarted) {
+                throw IllegalStateException(
+                    "No audio frames captured " +
+                        "(mode=${capture.actualMode}, frames=$totalFrames, samples=$writtenSamples)"
+                )
             }
 
-            if (encodeAac) {
-                if (totalFrames == 0L || writtenSamples == 0L || !muxerStarted) {
-                    throw IllegalStateException(
-                        "No audio frames captured " +
-                            "(mode=${capture.actualMode}, frames=$totalFrames, samples=$writtenSamples)"
-                    )
-                }
-
-                try {
-                    muxer?.stop()
-                    muxerStarted = false
-                } catch (t: Throwable) {
-                    val root = unwrapInvocation(t)
-                    log("muxer.stop() failed: ${formatThrowable(root)}")
-                    throw IllegalStateException(
-                        "MediaMuxer.stop failed: ${formatThrowable(root)}",
-                        root
-                    )
-                }
-            } else if (totalFrames == 0L) {
-                throw IllegalStateException("No PCM audio frames captured for WAV")
+            try {
+                muxer.stop()
+                muxerStarted = false
+            } catch (t: Throwable) {
+                val root = unwrapInvocation(t)
+                log("muxer.stop() failed: ${formatThrowable(root)}")
+                throw IllegalStateException(
+                    "MediaMuxer.stop failed: ${formatThrowable(root)}",
+                    root
+                )
             }
 
             writeMeta(
@@ -909,34 +822,5 @@ object AudioCaptureMain {
 
     private fun writeMeta(file: File, content: String) {
         file.writeText(content)
-    }
-
-    private fun writeWavHeader(
-        raf: java.io.RandomAccessFile,
-        dataBytes: Long,
-        sampleRate: Int,
-        channels: Int,
-        bitsPerSample: Int
-    ) {
-        val byteRate = sampleRate * channels * (bitsPerSample / 8)
-        val blockAlign = channels * (bitsPerSample / 8)
-        val totalDataLen = (dataBytes + 36L).coerceAtMost(0xFFFFFFFFL).toInt()
-        val dataLen = dataBytes.coerceAtMost(0xFFFFFFFFL).toInt()
-        val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-        header.put('R'.code.toByte()).put('I'.code.toByte()).put('F'.code.toByte()).put('F'.code.toByte())
-        header.putInt(totalDataLen)
-        header.put('W'.code.toByte()).put('A'.code.toByte()).put('V'.code.toByte()).put('E'.code.toByte())
-        header.put('f'.code.toByte()).put('m'.code.toByte()).put('t'.code.toByte()).put(' '.code.toByte())
-        header.putInt(16)
-        header.putShort(1)
-        header.putShort(channels.toShort())
-        header.putInt(sampleRate)
-        header.putInt(byteRate)
-        header.putShort(blockAlign.toShort())
-        header.putShort(bitsPerSample.toShort())
-        header.put('d'.code.toByte()).put('a'.code.toByte()).put('t'.code.toByte()).put('a'.code.toByte())
-        header.putInt(dataLen)
-        raf.seek(0L)
-        raf.write(header.array())
     }
 }
