@@ -7,9 +7,6 @@ import android.app.Application
 import android.app.Instrumentation
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import java.io.File
-import java.io.FileOutputStream
-import java.io.PrintStream
 
 /**
  * Following scrcpy's Workarounds.java: make ActivityThread report com.android.shell,
@@ -17,14 +14,7 @@ import java.io.PrintStream
  */
 internal object Workarounds {
 
-    private const val LOG_PATH = "/storage/emulated/0/Movies/Rainy/audio_debug.log"
-
     fun apply(context: Context) {
-        runCatching {
-            val file = File(LOG_PATH)
-            file.parentFile?.mkdirs()
-            System.setErr(PrintStream(FileOutputStream(file, false), true))
-        }
         runCatching { fillActivityThread(context) }
             .onSuccess { System.err.println("Workarounds applied") }
             .onFailure { it.printStackTrace() }
