@@ -1,5 +1,6 @@
 package com.rainy.screenshot.capture.audio
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
@@ -352,7 +353,15 @@ object AudioCaptureMain {
     /**
      * Android 12 (API 32) / API 31 fallback using `REMOTE_SUBMIX`.
      * Note: device speakers are muted while recording in this mode.
+     *
+     * Runs exclusively inside `app_process` under shell UID 2000 (`com.android.shell`), never in
+     * the app process. The app manifest intentionally omits `RECORD_AUDIO`, and `REMOTE_SUBMIX`
+     * is a privileged source (`CAPTURE_AUDIO_OUTPUT`) omitted from the public `@IntDef` on
+     * `AudioRecord.Builder.setAudioSource`, so both `MissingPermission` and `WrongConstant` are
+     * suppressed here. Any runtime `SecurityException` falls back from `Builder` to the legacy
+     * constructor and then propagates to [main]'s error handler.
      */
+    @SuppressLint("MissingPermission", "WrongConstant")
     private fun openRemoteSubmixCapture(context: FakeContext): CaptureHandle {
         val minBuf = AudioRecord.getMinBufferSize(
             SAMPLE_RATE,
