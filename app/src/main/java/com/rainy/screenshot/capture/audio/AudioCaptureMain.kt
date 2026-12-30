@@ -133,6 +133,7 @@ object AudioCaptureMain {
 
         try {
             val context = FakeContext.create()
+            Workarounds.apply(context)
             capture = openCaptureWithCompatRetry(context, requestedMode)
             val audioRecord = capture.audioRecord
 
