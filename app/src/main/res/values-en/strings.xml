@@ -155,4 +155,12 @@
     <string name="ball_toast_screenshot_failed">Screenshot failed</string>
     <string name="ball_toast_no_screenshot">No screenshots yet</string>
     <string name="ball_toast_no_video">No recordings yet</string>
+    <!-- ═══ Internal audio recording ═══ -->
+    <string name="home_record_toast_start_audio_warn">Recording video only — audio failed: %1$s</string>
+    <string name="home_record_toast_stop_audio_warn">Video saved (%1$d s), audio failed: %2$s</string>
+    <string name="status_audio_warning">Audio warning: %1$s</string>
+    <string name="settings_audio_title">Record audio</string>
+    <string name="settings_audio_desc">Capture internal device audio (not microphone) via shell · AAC-LC 48 kHz stereo 160 kbps</string>
+    <string name="settings_audio_playback_note">Android 13+: uses playback capture so device speaker audio stays audible.</string>
+    <string name="settings_audio_submix_warning">Android 12: uses REMOTE_SUBMIX — the device speaker will be muted while recording.</string>
 </resources>

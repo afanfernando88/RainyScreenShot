@@ -35,3 +35,21 @@
 -keepclasseswithmembers class com.rainy.screenshot.** {
     kotlinx.serialization.KSerializer serializer(...);
 }
+
+# Shell-uid internal audio capture (loaded dynamically via app_process)
+-keep class com.rainy.screenshot.capture.audio.AudioCaptureMain {
+    public static void main(java.lang.String[]);
+    *;
+}
+-keep class com.rainy.screenshot.capture.audio.FakeContext { *; }
+-keep class com.rainy.screenshot.capture.audio.AudioVideoMuxer { *; }
+-keep class android.media.MediaMuxer { *; }
+-keep class android.media.MediaExtractor { *; }
+-keep class android.media.MediaCodec { *; }
+-keep class android.media.AudioRecord { *; }
+-keep class android.media.AudioFormat { *; }
+-keep class android.media.AudioAttributes { *; }
+-keep class android.media.AudioManager { *; }
+-keep class android.media.audiopolicy.** { *; }
+-dontwarn android.media.audiopolicy.**
+-dontwarn android.app.ActivityThread

@@ -165,6 +165,10 @@ class SettingsViewModel @Inject constructor(
         settingsStore.setRecordConfig(recordConfig.value.copy(bugreport = enabled))
     }
 
+    fun setRecordAudio(enabled: Boolean) = launchEdit {
+        settingsStore.setRecordConfig(recordConfig.value.copy(recordAudio = enabled))
+    }
+
     fun setScreenshotFormat(format: ScreenshotFormat) = launchEdit {
         settingsStore.setScreenshotConfig(screenshotConfig.value.copy(format = format))
     }
@@ -461,6 +465,43 @@ fun SettingsScreen(
                     Switch(
                         checked = recordConfig.bugreport,
                         onCheckedChange = { viewModel.setBugreport(it) }
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.settings_audio_title),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            stringResource(R.string.settings_audio_desc),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = recordConfig.recordAudio,
+                        onCheckedChange = { viewModel.setRecordAudio(it) }
+                    )
+                }
+                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.settings_audio_submix_warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                } else {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        stringResource(R.string.settings_audio_playback_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

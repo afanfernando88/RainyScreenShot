@@ -90,13 +90,15 @@ data class ScreenshotConfig(
  *                     [UNLIMITED_CEILING_SEC] 再下发，进程级保证有限录制。
  * @param displayId 指定 display-id（null = 主屏）
  * @param bugreport 叠加 bugreport 信息（时间戳 overlay）
+ * @param recordAudio 同步录制内部音频（经 shell uid 捕获并合入 MP4，非麦克风）
  */
 data class RecordConfig(
     val size: String? = null,
     val bitRateMbps: Int? = 8,
     val timeLimitSec: Int = 180,
     val displayId: Long? = null,
-    val bugreport: Boolean = false
+    val bugreport: Boolean = false,
+    val recordAudio: Boolean = false
 ) {
     companion object {
         val DEFAULT = RecordConfig()

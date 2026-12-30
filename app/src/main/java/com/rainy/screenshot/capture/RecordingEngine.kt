@@ -1,6 +1,8 @@
 package com.rainy.screenshot.capture
 
+import android.os.Build
 import android.util.Log
+import com.rainy.screenshot.capture.audio.AudioVideoMuxer
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,6 +34,8 @@ import kotlinx.coroutines.withTimeout
  *    不等于 screenrecord 死亡，误清状态会导致失控录制）
  * 6. 进程退出回调 onProcessExit（B1 修复：time-limit 自动停止时
  *    SessionManager 状态必须联动迁移）
+ * 7. 可选内部音频：通过 shell uid `app_process` 独立录制 AAC-LC 48kHz stereo 160kbps，
+ *    停止后经 MediaMuxer 无损合入 MP4 并对齐时间戳；音频失败不影响视频保存。
  */
 @Singleton
 class RecordingEngine @Inject constructor(
@@ -41,6 +45,7 @@ class RecordingEngine @Inject constructor(
     companion object {
         const val DIR_RECORDINGS = "Recordings"
         const val PREFIX_RECORDING = "rainy_rec"
+        private const val AUDIO_MAIN_CLASS = "com.rainy.screenshot.capture.audio.AudioCaptureMain"
 
         /** pid 定位超时（screenrecord 启动一般 < 1s） */
         private const val PGREP_TIMEOUT_MS = 5_000L
@@ -50,6 +55,15 @@ class RecordingEngine @Inject constructor(
 
         /** mp4 定稿等待上限 */
         private const val FINALIZE_TIMEOUT_MS = 10_000L
+
+        /** 音频进程优雅停止等待上限 */
+        private const val AUDIO_FINALIZE_TIMEOUT_MS = 5_000L
+
+        /** 音频启动元信息探测超时 */
+        private const val AUDIO_START_PROBE_MS = 3_000L
+
+        /** 过期音频临时文件清理阈值（2 小时） */
+        private const val STALE_AUDIO_TEMP_MS = 2L * 60L * 60L * 1000L
     }
 
     /** 一次录制会话的运行时句柄。 */
@@ -57,7 +71,13 @@ class RecordingEngine @Inject constructor(
         val pid: Int,
         val outputFile: File,
         val config: RecordConfig,
-        val startedAt: Long
+        val startedAt: Long,
+        val audioPid: Int? = null,
+        val audioOutputFile: File? = null,
+        val audioMetaFile: File? = null,
+        val audioStopFile: File? = null,
+        val audioStartError: String? = null,
+        val audioWarning: String? = null
     )
 
     /** 进程存活探测结果（B12：三态）。 */
@@ -88,6 +108,10 @@ class RecordingEngine @Inject constructor(
     /** 持有启动 sh 的 Process（fd 资源，stop 后释放，B5） */
     @Volatile
     private var shellProcess: Process? = null
+
+    /** 持有启动音频 app_process 的父 sh Process（fd 资源，stop 后释放） */
+    @Volatile
+    private var audioShellProcess: Process? = null
 
     @Volatile
     private var exitListener: ProcessExitListener? = null
@@ -161,14 +185,28 @@ class RecordingEngine @Inject constructor(
             )
         }
 
+        val videoStartedAt = System.currentTimeMillis()
+        val audioStart = if (config.recordAudio) {
+            startAudioCapture(out, config)
+        } else {
+            null
+        }
+
+        val audioOk = audioStart != null && audioStart.error == null
         val session = ActiveRecording(
             pid = pid,
             outputFile = out,
             config = config,
-            startedAt = System.currentTimeMillis()
+            startedAt = videoStartedAt,
+            audioPid = if (audioOk) audioStart?.audioPid else null,
+            audioOutputFile = if (audioOk) audioStart?.audioOut else null,
+            audioMetaFile = if (audioOk) audioStart?.audioMeta else null,
+            audioStopFile = if (audioOk) audioStart?.audioStop else null,
+            audioStartError = audioStart?.error
         )
         active = session
         shellProcess = shProcess
+        audioShellProcess = audioStart?.process
         startAliveWatch(session)
         session
     }
@@ -202,8 +240,9 @@ class RecordingEngine @Inject constructor(
                     // N1：进程已不存在（time-limit 刚结束）→ 按成功收尾
                     active = null
                     finalizeOutput(session.outputFile)
+                    val audioWarning = stopAndMuxAudio(session)
                     releaseShellProcess()
-                    return@withLock session
+                    return@withLock session.copy(audioWarning = audioWarning)
                 }
                 ProcessStatus.ALIVE, ProcessStatus.UNKNOWN -> {
                     // N2：进程可能仍在录 → 恢复会话句柄与监视，
@@ -234,8 +273,9 @@ class RecordingEngine @Inject constructor(
             )
         }
 
+        val audioWarning = stopAndMuxAudio(session)
         releaseShellProcess()
-        session
+        session.copy(audioWarning = audioWarning)
     }
 
     /** 进程存活探测（B12 修复：三态区分）。 */
@@ -267,6 +307,8 @@ class RecordingEngine @Inject constructor(
     private fun releaseShellProcess() {
         runCatching { shellProcess?.destroy() }
         shellProcess = null
+        runCatching { audioShellProcess?.destroy() }
+        audioShellProcess = null
     }
 
     /**
@@ -399,30 +441,30 @@ class RecordingEngine @Inject constructor(
                     }
                     ProcessStatus.DEAD -> {
                         // 进程退出（time-limit 到时 / 异常终止）
-                        val stillOurs = sessionMutex.withLock {
+                        // 持锁完成定稿、音频合并与状态回调后再清 active，防止并发 stop()
+                        // 在合并窗口期看到 active == null 而误报 Failed
+                        sessionMutex.withLock {
                             val ours = currentSession()?.pid == session.pid
                             if (ours) {
+                                val elapsed = System.currentTimeMillis() - session.startedAt
+                                val limitMs = session.config.timeLimitSec * 1000L
+                                val reason = if (
+                                    session.config.timeLimitSec > 0 &&
+                                    elapsed < limitMs - ALIVE_CHECK_INTERVAL_MS
+                                ) {
+                                    "screenrecord exited unexpectedly (after ${elapsed / 1000}s, before ${session.config.timeLimitSec}s limit)"
+                                } else {
+                                    null // 正常到时收尾
+                                }
+                                finalizeOutput(session.outputFile)
+                                val audioWarning = stopAndMuxAudio(session)
                                 active = null
                                 releaseShellProcess()
+                                exitListener?.onProcessExit(
+                                    session.copy(audioWarning = audioWarning),
+                                    reason
+                                )
                             }
-                            ours
-                        }
-                        if (stillOurs) {
-                            // B1 残留修复：未到 time-limit 的死亡 = 异常退出
-                            val elapsed = System.currentTimeMillis() - session.startedAt
-                            val limitMs = session.config.timeLimitSec * 1000L
-                            val reason = if (
-                                session.config.timeLimitSec > 0 &&
-                                elapsed < limitMs - ALIVE_CHECK_INTERVAL_MS
-                            ) {
-                                "screenrecord exited unexpectedly (after ${elapsed / 1000}s, before ${session.config.timeLimitSec}s limit)"
-                            } else {
-                                null // 正常到时收尾
-                            }
-                            // 权限定稿（time-limit 自动收尾路径，P1 修复：
-                            // 此路径不经 stop()，文件停留 600 时 app 读不了）
-                            finalizeOutput(session.outputFile)
-                            exitListener?.onProcessExit(session, reason)
                         }
                         return@launch
                     }
@@ -471,6 +513,7 @@ class RecordingEngine @Inject constructor(
      * startedAt 用文件名时间戳（[CaptureFileNamer.parseTimestampName]）精确
      * 还原录制起点（录制中 mtime 每秒刷新，读到的 ≈ 收养时刻，误差 =
      * App 死亡时长）——超时强停与 UI 时长显示都依赖它；解析失败回退 mtime。
+     * 若同时存在配套的音频录制进程（`AudioCaptureMain`），一并接管以便停止与合并。
      *
      * @return 是否成功（已有会话时 false）
      */
@@ -482,22 +525,37 @@ class RecordingEngine @Inject constructor(
         if (active != null) return@withLock false
         val startedAt = CaptureFileNamer.parseTimestampName(outputFile.name)
             ?: outputFile.lastModified()
+        val stem = outputFile.nameWithoutExtension
+        val tmpDir = shellExecutor.audioTempDir()
+        val audioOut = File(tmpDir, "$stem.audio.m4a")
+        val audioMeta = File(tmpDir, "$stem.audio.meta")
+        val audioStop = File(tmpDir, "$stem.audio.stop")
+        val audioPid = findAudioPidByStem(stem)
+        val hasAudioArtifacts = audioPid != null || audioOut.exists() || audioMeta.exists()
         val session = ActiveRecording(
             pid = pid,
             outputFile = outputFile,
             config = config,
-            startedAt = startedAt
+            startedAt = startedAt,
+            audioPid = audioPid,
+            audioOutputFile = if (hasAudioArtifacts) audioOut else null,
+            audioMetaFile = if (hasAudioArtifacts) audioMeta else null,
+            audioStopFile = if (hasAudioArtifacts) audioStop else null
         )
         active = session
         startAliveWatch(session)
         true
     }
 
-    /** 录制目录 600 权限孤儿清扫（M3：公共目录 + 历史遗留私有目录）。 */
+    /** 录制目录 600 权限孤儿清扫（M3：公共目录 + 历史遗留私有目录），并清理过期音频临时文件及 .mux.tmp 残留。 */
     suspend fun sweepRecordingPerms() {
         runCatching {
             val publicGlob = "${ShellExecutor.shellQuote(recordingsDir().absolutePath)}/rainy_rec_*.mp4"
             shellExecutor.exec("chmod 660 $publicGlob 2>/dev/null", timeoutMs = 3_000L)
+        }
+        runCatching {
+            val muxTmpGlob = "${ShellExecutor.shellQuote(recordingsDir().absolutePath)}/rainy_rec_*.mp4.mux.tmp"
+            shellExecutor.exec("rm -f $muxTmpGlob 2>/dev/null", timeoutMs = 2_000L)
         }
         val legacyDir = legacyRecordingsDir()
         if (legacyDir.isDirectory) {
@@ -506,26 +564,37 @@ class RecordingEngine @Inject constructor(
                 shellExecutor.exec("chmod 660 $legacyGlob 2>/dev/null", timeoutMs = 3_000L)
             }
         }
+        runCatching {
+            val now = System.currentTimeMillis()
+            val activeStem = active?.outputFile?.nameWithoutExtension
+            shellExecutor.audioTempDir().listFiles()?.forEach { f ->
+                val isActiveTemp = activeStem != null && f.name.startsWith(activeStem)
+                if (!isActiveTemp && f.isFile && now - f.lastModified() > STALE_AUDIO_TEMP_MS) {
+                    f.delete()
+                }
+            }
+        }
     }
 
     /**
-     * 终结一个无法收养的活孤儿进程（M2，restore 场景）。
-     *
-     * 收不了就必须杀：收养失败（复活竞态 / 多孤儿）的进程若放任，
-     * 将无状态、无监视、无界写盘。pid 经 cmdline 首字段 + 本 App 输出
-     * 文件名双重校验（[findPidByFile]），误杀风险≈0（残余：第三方主动
-     * 向本 App 沙箱按本 App 命名约定录屏——实践荒谬，且比放任无界
-     * 写盘好）；与 stop() 的完整流程不同，这里只发 SIGINT——文件权限
-     * 由（E1 修复）本函数顺手 chmod + 下次 restore 的 [sweepRecordingPerms]
-     * 双重兜底。
+     * 终结一个无法收养的活孤儿进程（M2，restore 场景），同时清理配套的孤儿音频进程。
      */
     suspend fun killOrphan(pid: Int, outputFile: File? = null) {
         runCatching {
             shellExecutor.exec("kill -INT $pid", timeoutMs = 2_000L)
         }
-        // E1 修复：被终结孤儿的文件停留 600（shell 属主，app 读不了），
-        // 不等下次冷启动 sweep——立即顺手修复，历史页立即可读
         if (outputFile != null) {
+            val stem = outputFile.nameWithoutExtension
+            runCatching {
+                val orphanAudioPid = findAudioPidByStem(stem)
+                if (orphanAudioPid != null) {
+                    val stopFile = File(shellExecutor.audioTempDir(), "$stem.audio.stop")
+                    shellExecutor.exec("touch ${ShellExecutor.shellQuote(stopFile.absolutePath)}", timeoutMs = 2_000L)
+                    shellExecutor.exec("kill -TERM $orphanAudioPid", timeoutMs = 2_000L)
+                }
+            }
+            // E1 修复：被终结孤儿的文件停留 600（shell 属主，app 读不了），
+            // 不等下次冷启动 sweep——立即顺手修复，历史页立即可读
             runCatching {
                 shellExecutor.exec(
                     "chmod 660 ${ShellExecutor.shellQuote(outputFile.absolutePath)}",
@@ -533,6 +602,277 @@ class RecordingEngine @Inject constructor(
                 )
             }
             shellExecutor.scanMediaFile(outputFile, "video/mp4")
+        }
+    }
+
+    // ─────────────────────────────────────────────
+    // 内部音频录制（shell uid app_process，参考 scrcpy）
+    // ─────────────────────────────────────────────
+
+    private data class AudioStartResult(
+        val audioPid: Int?,
+        val process: Process?,
+        val audioOut: File,
+        val audioMeta: File,
+        val audioStop: File,
+        val error: String?
+    )
+
+    private suspend fun startAudioCapture(videoOut: File, config: RecordConfig): AudioStartResult {
+        val stem = videoOut.nameWithoutExtension
+        val tmpDir = shellExecutor.audioTempDir()
+        runCatching { shellExecutor.ensureOutputDir(tmpDir) }
+        val audioOut = File(tmpDir, "$stem.audio.m4a")
+        val audioMeta = File(tmpDir, "$stem.audio.meta")
+        val audioStop = File(tmpDir, "$stem.audio.stop")
+        runCatching {
+            if (audioOut.exists()) audioOut.delete()
+            if (audioMeta.exists()) audioMeta.delete()
+            if (audioStop.exists()) audioStop.delete()
+        }
+
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) "playback" else "submix"
+        val apkPath = shellExecutor.apkSourcePath()
+        val cmd = buildString {
+            append("CLASSPATH=")
+            append(ShellExecutor.shellQuote(apkPath))
+            append(" app_process / ")
+            append(AUDIO_MAIN_CLASS)
+            append(' ')
+            append(ShellExecutor.shellQuote(audioOut.absolutePath))
+            append(' ')
+            append(ShellExecutor.shellQuote(audioMeta.absolutePath))
+            append(' ')
+            append(ShellExecutor.shellQuote(audioStop.absolutePath))
+            append(' ')
+            append(mode)
+            append(' ')
+            append(config.timeLimitSec)
+            append(" 1>/dev/null 2>&1 &")
+        }
+
+        var startedProc: Process? = null
+        val shProc = try {
+            withContext(Dispatchers.IO) { shellExecutor.newProcess(cmd).also { startedProc = it } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            runCatching { startedProc?.destroy() }
+            throw e
+        } catch (e: Exception) {
+            Log.w("RainyRec", "audio process launch failed", e)
+            return AudioStartResult(
+                audioPid = null,
+                process = null,
+                audioOut = audioOut,
+                audioMeta = audioMeta,
+                audioStop = audioStop,
+                error = e.message ?: "audio process launch failed"
+            )
+        }
+
+        // Wait briefly for AudioCaptureMain to report status=ok or status=error in meta file
+        val probeStart = System.currentTimeMillis()
+        var metaMap = emptyMap<String, String>()
+        var audioPid: Int? = null
+        while (System.currentTimeMillis() - probeStart < AUDIO_START_PROBE_MS) {
+            if (audioPid == null) {
+                audioPid = findAudioPidByStem(stem)
+            }
+            metaMap = parseMeta(audioMeta)
+            val status = metaMap["status"]
+            if (status == "ok" || status == "done" || status == "error") break
+            delay(200)
+        }
+
+        val status = metaMap["status"]
+        if (status == "error") {
+            val err = metaMap["error"] ?: "internal audio capture failed"
+            Log.w("RainyRec", "audio capture failed to start: $err")
+            runCatching { shProc.destroy() }
+            cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
+            return AudioStartResult(
+                audioPid = null,
+                process = null,
+                audioOut = audioOut,
+                audioMeta = audioMeta,
+                audioStop = audioStop,
+                error = err
+            )
+        }
+
+        if (audioPid == null && status != "ok") {
+            val err = "audio capture process did not start"
+            Log.w("RainyRec", err)
+            runCatching { shProc.destroy() }
+            cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
+            return AudioStartResult(
+                audioPid = null,
+                process = null,
+                audioOut = audioOut,
+                audioMeta = audioMeta,
+                audioStop = audioStop,
+                error = err
+            )
+        }
+
+        return AudioStartResult(
+            audioPid = audioPid,
+            process = shProc,
+            audioOut = audioOut,
+            audioMeta = audioMeta,
+            audioStop = audioStop,
+            error = null
+        )
+    }
+
+    /**
+     * Stops the companion audio process (if any), muxes the AAC-LC audio with the recorded MP4
+     * without re-encoding video, safely replaces the public MP4, and deletes temporary files only
+     * after muxing succeeds (or after deciding to keep the video-only MP4 on failure).
+     *
+     * @return human-readable warning message if audio capture or muxing failed; null on success
+     */
+    private suspend fun stopAndMuxAudio(session: ActiveRecording): String? {
+        val audioOut = session.audioOutputFile
+        val audioMeta = session.audioMetaFile
+        val audioStop = session.audioStopFile
+        if (audioOut == null || audioMeta == null || audioStop == null) {
+            return session.audioStartError
+        }
+        val stem = session.outputFile.nameWithoutExtension
+        val audioPid = session.audioPid ?: findAudioPidByStem(stem)
+
+        // 1. Graceful stop via stop-file so MediaCodec flushes AAC-LC and MediaMuxer finalizes
+        runCatching {
+            shellExecutor.exec("touch ${ShellExecutor.shellQuote(audioStop.absolutePath)}", timeoutMs = 2_000L)
+        }
+        if (audioPid != null) {
+            val stopped = waitForAudioExit(audioPid, AUDIO_FINALIZE_TIMEOUT_MS)
+            if (!stopped) {
+                runCatching { shellExecutor.exec("kill -TERM $audioPid", timeoutMs = 2_000L) }
+                if (!waitForAudioExit(audioPid, 2_000L)) {
+                    runCatching { shellExecutor.exec("kill -KILL $audioPid", timeoutMs = 2_000L) }
+                }
+            }
+        }
+
+        val metaMap = parseMeta(audioMeta)
+        if (metaMap["status"] == "error") {
+            val err = metaMap["error"] ?: "internal audio capture failed"
+            cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
+            return err
+        }
+
+        val audioSize = audioOut.length().let {
+            if (it > 0L) it else shellExecutor.getFileSizeViaShell(audioOut)
+        }
+        if (audioSize <= 0L) {
+            val err = session.audioStartError ?: "audio track is empty or unavailable"
+            cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
+            return err
+        }
+
+        val tmpDir = shellExecutor.audioTempDir()
+        val videoCopy = File(tmpDir, "$stem.video.mp4")
+        val muxedFile = File(tmpDir, "$stem.muxed.mp4")
+
+        return try {
+            val readableVideo = if (session.outputFile.canRead() && session.outputFile.length() > 0L) {
+                session.outputFile
+            } else {
+                val copied = shellExecutor.copyFileFromShellToLocal(session.outputFile, videoCopy)
+                if (!copied) {
+                    throw IllegalStateException("could not read recorded video for muxing")
+                }
+                videoCopy
+            }
+
+            val audioStartMs = metaMap["startMs"]?.toLongOrNull()
+            withContext(Dispatchers.IO) {
+                AudioVideoMuxer.mux(
+                    videoFile = readableVideo,
+                    audioFile = audioOut,
+                    outputFile = muxedFile,
+                    videoStartMs = session.startedAt,
+                    audioStartMs = audioStartMs
+                )
+            }
+
+            val replaced = shellExecutor.replacePublicFileWithTemp(muxedFile, session.outputFile)
+            if (!replaced) {
+                throw IllegalStateException("failed to write muxed MP4 to Movies/Rainy/")
+            }
+            shellExecutor.scanMediaFile(session.outputFile, "video/mp4")
+            // Delete temp files ONLY after the final combined file is verified in place
+            cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop, videoCopy, muxedFile)
+            null
+        } catch (t: Throwable) {
+            val msg = t.message ?: t.javaClass.simpleName
+            Log.w("RainyRec", "audio mux failed, keeping video-only MP4: $msg", t)
+            runCatching { if (videoCopy.exists()) videoCopy.delete() }
+            runCatching { if (muxedFile.exists()) muxedFile.delete() }
+            cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
+            msg
+        }
+    }
+
+    private suspend fun waitForAudioExit(pid: Int, timeoutMs: Long): Boolean {
+        val start = System.currentTimeMillis()
+        while (System.currentTimeMillis() - start < timeoutMs) {
+            val check = runCatching {
+                shellExecutor.exec("ps -p $pid -o comm=", timeoutMs = 1_500L)
+            }.getOrNull() ?: return true
+            if (check.stdout.trim().isEmpty()) return true
+            delay(200)
+        }
+        return false
+    }
+
+    /** Locates an active `AudioCaptureMain` process matching [stem] via `/proc/<pid>/cmdline`. */
+    suspend fun findAudioPidByStem(stem: String): Int? {
+        val probe = runCatching {
+            shellExecutor.exec("pgrep -f $stem", timeoutMs = 1_500L)
+        }.getOrNull() ?: return null
+        val pids = probe.stdout.trim().lineSequence()
+            .mapNotNull { it.trim().toIntOrNull() }
+            .toList()
+        for (pid in pids) {
+            val check = runCatching {
+                shellExecutor.exec(
+                    "cat /proc/$pid/cmdline | tr '\\0' ' '",
+                    timeoutMs = 1_000L
+                )
+            }.getOrNull() ?: continue
+            val cmdline = check.stdout.trim()
+            val exe = cmdline.substringBefore(' ').substringAfterLast('/')
+            if (exe.startsWith("app_process") &&
+                cmdline.contains(AUDIO_MAIN_CLASS) &&
+                cmdline.contains("$stem.audio.m4a")
+            ) {
+                return pid
+            }
+        }
+        return null
+    }
+
+    private fun parseMeta(metaFile: File): Map<String, String> = runCatching {
+        if (!metaFile.exists()) return emptyMap()
+        metaFile.readLines()
+            .mapNotNull { line ->
+                val idx = line.indexOf('=')
+                if (idx <= 0) null else line.substring(0, idx).trim() to line.substring(idx + 1).trim()
+            }
+            .toMap()
+    }.getOrDefault(emptyMap())
+
+    private fun cleanupAudioTempFiles(stem: String, vararg files: File) {
+        files.forEach { f ->
+            runCatching { if (f.exists()) f.delete() }
+        }
+        runCatching {
+            val tmpDir = shellExecutor.audioTempDir()
+            tmpDir.listFiles()?.forEach { f ->
+                if (f.name.startsWith("$stem.")) f.delete()
+            }
         }
     }
 }

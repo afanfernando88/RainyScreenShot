@@ -155,4 +155,12 @@
     <string name="ball_toast_screenshot_failed">截屏失败喵</string>
     <string name="ball_toast_no_screenshot">还没有截图喵</string>
     <string name="ball_toast_no_video">还没有录屏喵</string>
+    <!-- ═══ 内部音频录制 ═══ -->
+    <string name="home_record_toast_start_audio_warn">仅录制画面，音频启动失败：%1$s</string>
+    <string name="home_record_toast_stop_audio_warn">视频已保存（%1$d 秒），音频失败：%2$s</string>
+    <string name="status_audio_warning">音频提示：%1$s</string>
+    <string name="settings_audio_title">录制音频</string>
+    <string name="settings_audio_desc">经 shell 录制设备内部音频（非麦克风）· AAC-LC 48 kHz 立体声 160 kbps</string>
+    <string name="settings_audio_playback_note">Android 13+：使用 playback capture，录制时扬声器仍可正常发声。</string>
+    <string name="settings_audio_submix_warning">Android 12：使用 REMOTE_SUBMIX，录制期间设备扬声器将静音。</string>
 </resources>

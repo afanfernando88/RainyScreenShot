@@ -434,6 +434,48 @@ class ShellExecutor @Inject constructor(
         if (result?.exitCode == 0 && dest.exists() && dest.length() > 0L) dest else null
     }
 
+    /** Path to this app's installed APK (used as `CLASSPATH` for shell-uid `app_process`). */
+    fun apkSourcePath(): String = appContext.applicationInfo.sourceDir
+
+    /**
+     * Temporary directory for shell-uid audio recording & muxing (`externalCacheDir/audio_tmp`).
+     * Writable by shell uid 2000 (via `ext_data_rw`) and directly readable/writable by the app.
+     */
+    fun audioTempDir(): File {
+        val base = appContext.externalCacheDir ?: appContext.cacheDir
+        val dir = File(base, "audio_tmp")
+        if (!dir.exists()) dir.mkdirs()
+        return dir
+    }
+
+    /** Copies a shell-readable file (e.g. recorded MP4) to an app-readable local cache path. */
+    suspend fun copyFileFromShellToLocal(source: File, dest: File): Boolean = withContext(Dispatchers.IO) {
+        dest.parentFile?.mkdirs()
+        val cmd = "cp -f ${shellQuote(source.absolutePath)} ${shellQuote(dest.absolutePath)} && chmod 660 ${shellQuote(dest.absolutePath)}"
+        val result = runCatching { exec(cmd, timeoutMs = 60_000L) }.getOrNull()
+        result?.exitCode == 0 && dest.exists() && dest.length() > 0L
+    }
+
+    /**
+     * Safely replaces a public MP4 in `/storage/emulated/0/Movies/Rainy/` with a muxed temporary file.
+     * Writes to `<publicDest>.mux.tmp` first, verifies non-empty size, then moves atomically so the
+     * original video is never lost if copying fails.
+     */
+    suspend fun replacePublicFileWithTemp(tempSrc: File, publicDest: File): Boolean = withContext(Dispatchers.IO) {
+        if (!tempSrc.exists() || tempSrc.length() <= 0L) return@withContext false
+        val staging = File(publicDest.parentFile, "${publicDest.name}.mux.tmp")
+        val qSrc = shellQuote(tempSrc.absolutePath)
+        val qStaging = shellQuote(staging.absolutePath)
+        val qDest = shellQuote(publicDest.absolutePath)
+        val cmd = "cp -f $qSrc $qStaging && test -s $qStaging && mv -f $qStaging $qDest && chmod 660 $qDest"
+        val result = runCatching { exec(cmd, timeoutMs = 60_000L) }.getOrNull()
+        if (result?.exitCode != 0) {
+            runCatching { exec("rm -f $qStaging", timeoutMs = 3_000L) }
+            return@withContext false
+        }
+        true
+    }
+
     /**
      * 通过 Shizuku shell 静默授予本应用悬浮窗权限。
      *

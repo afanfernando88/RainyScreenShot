@@ -379,8 +379,18 @@ class FloatingBallService : Service() {
         scope.launch {
             val manager = app.recordingSessionManager
             if (manager.currentState() is RecordingSessionManager.SessionState.Recording) {
-                when (manager.stop()) {
-                    is RecordingSessionManager.StopResult.Success -> refreshBallColor(false)
+                when (val result = manager.stop()) {
+                    is RecordingSessionManager.StopResult.Success -> {
+                        refreshBallColor(false)
+                        if (!result.audioWarning.isNullOrBlank()) {
+                            val ctx = LocaleCompat.localized(this@FloatingBallService)
+                            Toast.makeText(
+                                ctx,
+                                ctx.getString(R.string.home_record_toast_stop_audio_warn, result.durationMs / 1000, result.audioWarning),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
                     RecordingSessionManager.StopResult.NotRecording -> refreshBallColor(false)
                     is RecordingSessionManager.StopResult.Failure ->
                         refreshBallColor(
@@ -391,10 +401,18 @@ class FloatingBallService : Service() {
             } else {
                 val config = app.settingsStore
                     .recordConfigFlow.first().normalized()
-                runCatching { manager.start(config) }
+                val audioErr = runCatching { manager.start(config) }.getOrNull()
                 refreshBallColor(
                     manager.currentState() is RecordingSessionManager.SessionState.Recording
                 )
+                if (!audioErr.isNullOrBlank()) {
+                    val ctx = LocaleCompat.localized(this@FloatingBallService)
+                    Toast.makeText(
+                        ctx,
+                        ctx.getString(R.string.home_record_toast_start_audio_warn, audioErr),
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }

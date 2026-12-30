@@ -34,13 +34,15 @@ class RecordingSessionManager @Inject constructor(
         /** 录制中（含开始时间戳与输出文件） */
         data class Recording(
             val startedAt: Long,
-            val outputFile: File
+            val outputFile: File,
+            val audioWarning: String? = null
         ) : SessionState()
 
         /** 已完成（stop 成功或超时自动收尾） */
         data class Completed(
             val outputFile: File,
-            val durationMs: Long
+            val durationMs: Long,
+            val audioWarning: String? = null
         ) : SessionState()
 
         /** 失败（启动失败 / 停止异常） */
@@ -49,7 +51,11 @@ class RecordingSessionManager @Inject constructor(
 
     /** stop() 的结构化结果（B7 修复：不再用 null 静默吞失败）。 */
     sealed class StopResult {
-        data class Success(val outputFile: File, val durationMs: Long) : StopResult()
+        data class Success(
+            val outputFile: File,
+            val durationMs: Long,
+            val audioWarning: String? = null
+        ) : StopResult()
         data class Failure(val reason: String) : StopResult()
         data object NotRecording : StopResult()
     }
@@ -69,7 +75,8 @@ class RecordingSessionManager @Inject constructor(
                 _state.value = if (reason == null) {
                     SessionState.Completed(
                         outputFile = session.outputFile,
-                        durationMs = System.currentTimeMillis() - session.startedAt
+                        durationMs = System.currentTimeMillis() - session.startedAt,
+                        audioWarning = session.audioWarning
                     )
                 } else {
                     SessionState.Failed(reason)
@@ -84,20 +91,23 @@ class RecordingSessionManager @Inject constructor(
      * B8 修复：失败时只在**非录制中**前置状态下置 Failed，
      * 不把合法的 Recording 覆盖为 Failed。
      *
+     * @return non-null error message if optional internal audio failed to start (video continues)
      * @throws ShellException 环境未就绪
      */
-    suspend fun start(config: RecordConfig = RecordConfig.DEFAULT) {
+    suspend fun start(config: RecordConfig = RecordConfig.DEFAULT): String? {
         val current = _state.value
         if (current is SessionState.Recording) {
             // 已在录制：不启动新会话，也不改状态（保持 Recording）
-            return
+            return current.audioWarning
         }
         try {
             val session = recordingEngine.start(config)
             _state.value = SessionState.Recording(
                 startedAt = session.startedAt,
-                outputFile = session.outputFile
+                outputFile = session.outputFile,
+                audioWarning = session.audioStartError
             )
+            return session.audioStartError
         } catch (e: Exception) {
             // B8 修复（竞态守卫）：并发 start 时后到者可能撞上
             // 前者刚置的 Recording——此时不得覆盖为 Failed
@@ -121,8 +131,12 @@ class RecordingSessionManager @Inject constructor(
         return try {
             val session = recordingEngine.stop()
             val duration = System.currentTimeMillis() - current.startedAt
-            _state.value = SessionState.Completed(session.outputFile, duration)
-            StopResult.Success(session.outputFile, duration)
+            _state.value = SessionState.Completed(
+                outputFile = session.outputFile,
+                durationMs = duration,
+                audioWarning = session.audioWarning
+            )
+            StopResult.Success(session.outputFile, duration, session.audioWarning)
         } catch (e: Exception) {
             // N2 修复后契约：stop 失败时 engine 已恢复会话句柄
             // （active = session + watch 重启），用户可重试 stop。

@@ -195,8 +195,15 @@ class HomeViewModel @Inject constructor(
             val state = recordingSessionManager.currentState()
             if (state is RecordingSessionManager.SessionState.Recording) {
                 when (val result = recordingSessionManager.stop()) {
-                    is RecordingSessionManager.StopResult.Success ->
-                        onDone(true, "STOP:${result.durationMs / 1000}")
+                    is RecordingSessionManager.StopResult.Success -> {
+                        val warn = result.audioWarning?.takeIf { it.isNotBlank() }
+                        val msg = if (warn != null) {
+                            "STOP_WARN:${result.durationMs / 1000}:$warn"
+                        } else {
+                            "STOP:${result.durationMs / 1000}"
+                        }
+                        onDone(true, msg)
+                    }
                     is RecordingSessionManager.StopResult.Failure ->
                         onDone(false, friendlyErrorText(LocaleCompat.localized(appContext), result.reason))
                     RecordingSessionManager.StopResult.NotRecording ->
@@ -206,8 +213,12 @@ class HomeViewModel @Inject constructor(
                 try {
                     // 阶段 3：读取设置页持久化的录屏参数（码率/分辨率/时长等）
                     val config = settingsStore.recordConfigFlow.first().normalized()
-                    recordingSessionManager.start(config)
-                    onDone(true, "START")
+                    val audioErr = recordingSessionManager.start(config)
+                    if (!audioErr.isNullOrBlank()) {
+                        onDone(true, "START_WARN:$audioErr")
+                    } else {
+                        onDone(true, "START")
+                    }
                 } catch (e: Exception) {
                     onDone(false, friendlyError(e))
                 }
@@ -345,8 +356,26 @@ fun HomeScreen(
                     onClick = {
                         viewModel.toggleRecord(onDone = { ok, msg ->
                             when {
+                                ok && msg.startsWith("START_WARN:") -> {
+                                    val err = msg.removePrefix("START_WARN:")
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.home_record_toast_start_audio_warn, err),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
                                 ok && msg.startsWith("START") ->
                                     Toast.makeText(context, R.string.home_record_toast_start, Toast.LENGTH_SHORT).show()
+                                ok && msg.startsWith("STOP_WARN:") -> {
+                                    val payload = msg.removePrefix("STOP_WARN:")
+                                    val secs = payload.substringBefore(':').toIntOrNull() ?: 0
+                                    val err = payload.substringAfter(':', "")
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.home_record_toast_stop_audio_warn, secs, err),
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
                                 ok && msg.startsWith("STOP") -> {
                                     val secs = msg.removePrefix("STOP:").toIntOrNull() ?: 0
                                     Toast.makeText(
@@ -673,17 +702,31 @@ private fun StatusCard(state: RecordingSessionManager.SessionState) {
             val (title, desc, color) = when (state) {
                 is RecordingSessionManager.SessionState.Recording -> Triple(
                     stringResource(R.string.status_recording),
-                    stringResource(
-                        R.string.status_recording_desc,
-                        com.rainy.screenshot.capture.CaptureFileNamer.formatDuration(
-                            System.currentTimeMillis() - state.startedAt
+                    buildString {
+                        append(
+                            stringResource(
+                                R.string.status_recording_desc,
+                                com.rainy.screenshot.capture.CaptureFileNamer.formatDuration(
+                                    System.currentTimeMillis() - state.startedAt
+                                )
+                            )
                         )
-                    ),
+                        if (!state.audioWarning.isNullOrBlank()) {
+                            append('\n')
+                            append(stringResource(R.string.status_audio_warning, state.audioWarning))
+                        }
+                    },
                     StatusGreen
                 )
                 is RecordingSessionManager.SessionState.Completed -> Triple(
                     stringResource(R.string.status_completed),
-                    stringResource(R.string.status_completed_desc, state.durationMs / 1000),
+                    buildString {
+                        append(stringResource(R.string.status_completed_desc, state.durationMs / 1000))
+                        if (!state.audioWarning.isNullOrBlank()) {
+                            append('\n')
+                            append(stringResource(R.string.status_audio_warning, state.audioWarning))
+                        }
+                    },
                     MaterialTheme.colorScheme.primary
                 )
                 is RecordingSessionManager.SessionState.Failed -> Triple(

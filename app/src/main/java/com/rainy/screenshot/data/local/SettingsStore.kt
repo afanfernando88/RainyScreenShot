@@ -67,6 +67,7 @@ class SettingsStore @Inject constructor(
         private val KEY_REC_TIME_LIMIT = intPreferencesKey("rec_time_limit_sec")
         private val KEY_REC_DISPLAY_ID = stringPreferencesKey("rec_display_id")
         private val KEY_REC_BUGREPORT = booleanPreferencesKey("rec_bugreport")
+        private val KEY_REC_AUDIO = booleanPreferencesKey("rec_audio")
 
         // 截屏
         private val KEY_SS_FORMAT = stringPreferencesKey("ss_format")
@@ -88,7 +89,8 @@ class SettingsStore @Inject constructor(
             size = prefs[KEY_REC_SIZE]?.takeIf { it.isNotBlank() },
             timeLimitSec = prefs[KEY_REC_TIME_LIMIT] ?: RecordConfig.DEFAULT.timeLimitSec,
             displayId = prefs[KEY_REC_DISPLAY_ID]?.toLongOrNull(),
-            bugreport = prefs[KEY_REC_BUGREPORT] ?: RecordConfig.DEFAULT.bugreport
+            bugreport = prefs[KEY_REC_BUGREPORT] ?: RecordConfig.DEFAULT.bugreport,
+            recordAudio = prefs[KEY_REC_AUDIO] ?: RecordConfig.DEFAULT.recordAudio
         )
     }
 
@@ -129,6 +131,7 @@ class SettingsStore @Inject constructor(
             config.displayId?.let { prefs[KEY_REC_DISPLAY_ID] = it.toString() }
                 ?: prefs.remove(KEY_REC_DISPLAY_ID)
             prefs[KEY_REC_BUGREPORT] = config.bugreport
+            prefs[KEY_REC_AUDIO] = config.recordAudio
         }
     }
 
