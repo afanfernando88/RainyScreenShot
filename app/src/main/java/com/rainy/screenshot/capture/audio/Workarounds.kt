@@ -17,7 +17,7 @@ internal object Workarounds {
     fun apply(context: Context) {
         runCatching { fillActivityThread(context) }
             .onSuccess { System.err.println("Workarounds applied") }
-            .onFailure { it.printStackTrace() }
+            .onFailure { System.err.println("Workarounds failed: ${it.javaClass.simpleName}: ${it.message}") }
     }
 
     private fun fillActivityThread(context: Context) {

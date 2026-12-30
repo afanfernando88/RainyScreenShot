@@ -36,7 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,6 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.rainy.screenshot.R
+import com.rainy.screenshot.capture.CaptureFileNamer
 import com.rainy.screenshot.capture.ServiceBackend
 import com.rainy.screenshot.capture.ShellException
 import com.rainy.screenshot.session.RecordingSessionManager
@@ -679,17 +680,17 @@ private fun EnvGuideCard(backend: ServiceBackend) {
 
 @Composable
 private fun StatusCard(state: RecordingSessionManager.SessionState) {
-    // N4 修复：录制中时长需要实时跳动 → 每秒触发重组的 ticker
-    var ticker by remember { mutableIntStateOf(0) }
+    // N4 修复：录制中时长需要实时跳动 → 每秒更新当前时间戳
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     if (state is RecordingSessionManager.SessionState.Recording) {
         LaunchedEffect(Unit) {
+            nowMs = System.currentTimeMillis()
             while (true) {
                 kotlinx.coroutines.delay(1000)
-                ticker++
+                nowMs = System.currentTimeMillis()
             }
         }
     }
-    @Suppress("UNUSED_EXPRESSION") val tick = ticker // 触发重组
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -706,8 +707,8 @@ private fun StatusCard(state: RecordingSessionManager.SessionState) {
                         append(
                             stringResource(
                                 R.string.status_recording_desc,
-                                com.rainy.screenshot.capture.CaptureFileNamer.formatDuration(
-                                    System.currentTimeMillis() - state.startedAt
+                                CaptureFileNamer.formatDuration(
+                                    (nowMs - state.startedAt).coerceAtLeast(0L)
                                 )
                             )
                         )

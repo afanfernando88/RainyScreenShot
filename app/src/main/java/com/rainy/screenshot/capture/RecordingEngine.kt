@@ -335,36 +335,40 @@ class RecordingEngine @Inject constructor(
      */
     private suspend fun locateScreenrecordPid(fileName: String): Int =
         withTimeout(PGREP_TIMEOUT_MS) {
-            while (true) {
-                val probe = runCatching {
-                    shellExecutor.exec("pgrep -f $fileName", timeoutMs = 1_000L)
-                }.getOrNull()
-                val pids = probe?.stdout?.trim()?.lineSequence()
-                    ?.mapNotNull { it.trim().toIntOrNull() }
-                    ?.toList()
-                    ?: emptyList()
-
-                if (pids.isNotEmpty()) {
-                    // 逐个校验 cmdline 首字段（§10.6 实测：/proc/<pid>/cmdline 可读）
-                    for (pid in pids) {
-                        val check = runCatching {
-                            shellExecutor.exec(
-                                "cat /proc/$pid/cmdline | tr '\\0' ' '",
-                                timeoutMs = 1_000L
-                            )
-                        }.getOrNull() ?: continue
-                        val cmdline = check.stdout.trim()
-                        if (cmdline.startsWith("screenrecord") &&
-                            cmdline.contains(fileName)) {
-                            return@withTimeout pid
-                        }
-                    }
+            var foundPid: Int? = null
+            while (foundPid == null) {
+                foundPid = probeScreenrecordPid(fileName)
+                if (foundPid == null) {
+                    delay(200)
                 }
-                delay(200)
             }
-            @Suppress("UNREACHABLE_CODE")
-            error("unreachable")
+            foundPid
         }
+
+    private suspend fun probeScreenrecordPid(fileName: String): Int? {
+        val probe = runCatching {
+            shellExecutor.exec("pgrep -f $fileName", timeoutMs = 1_000L)
+        }.getOrNull()
+        val pids = probe?.stdout?.trim()?.lineSequence()
+            ?.mapNotNull { it.trim().toIntOrNull() }
+            ?.toList()
+            ?: emptyList()
+
+        // 逐个校验 cmdline 首字段（§10.6 实测：/proc/<pid>/cmdline 可读）
+        for (pid in pids) {
+            val check = runCatching {
+                shellExecutor.exec(
+                    "cat /proc/$pid/cmdline | tr '\\0' ' '",
+                    timeoutMs = 1_000L
+                )
+            }.getOrNull() ?: continue
+            val cmdline = check.stdout.trim()
+            if (cmdline.startsWith("screenrecord") && cmdline.contains(fileName)) {
+                return pid
+            }
+        }
+        return null
+    }
 
     /**
      * 定稿输出文件（stop / 自动收尾共用）：

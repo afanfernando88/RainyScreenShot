@@ -1,7 +1,8 @@
 package com.rainy.screenshot.ui.settings
 
 import android.content.Intent
-import androidx.core.net.toUri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,10 +49,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.rainy.screenshot.BuildConfig
 import com.rainy.screenshot.R
 import com.rainy.screenshot.capture.RecordConfig
 import com.rainy.screenshot.capture.ScreenshotConfig
@@ -58,9 +63,11 @@ import com.rainy.screenshot.capture.ScreenshotFormat
 import com.rainy.screenshot.capture.ServiceBackend
 import com.rainy.screenshot.capture.ShellExecutor
 import com.rainy.screenshot.data.local.SettingsStore
+import com.rainy.screenshot.overlay.FloatingBallController
 import com.rainy.screenshot.util.LocaleCompat
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -81,7 +88,7 @@ data class EnvStatus(
 class SettingsViewModel @Inject constructor(
     private val shellExecutor: ShellExecutor,
     private val settingsStore: SettingsStore,
-    private val floatingBallController: com.rainy.screenshot.overlay.FloatingBallController
+    private val floatingBallController: FloatingBallController
 ) : ViewModel() {
 
     private val _env = MutableStateFlow(
@@ -123,7 +130,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun setBackend(backend: ServiceBackend) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             val saved = runCatching {
                 shellExecutor.setBackendForNextProcess(backend)
             }.getOrDefault(false)
@@ -143,7 +150,7 @@ class SettingsViewModel @Inject constructor(
         // 格式校验（审计卫生级 10）：仅允许「宽x高」或空串，防非法输入
         // 经 toArgs 裸拼进 sh -c 造成命令注入面；非法值直接忽略不写入
         val cleaned = size.trim()
-        if (cleaned.isNotEmpty() && !Regex("^\\d+x\\d+$").matches(cleaned)) {
+        if (cleaned.isNotEmpty() && !SIZE_REGEX.matches(cleaned)) {
             return@launchEdit
         }
         settingsStore.setRecordConfig(
@@ -194,6 +201,8 @@ class SettingsViewModel @Inject constructor(
 
 // ─── 设置页 UI ───
 
+private val SIZE_REGEX = Regex("^\\d+x\\d+$")
+
 /** 码率档位文案（Mbps） */
 private val BITRATE_LABELS = listOf("1", "4", "8", "12", "16", "24", "32")
 
@@ -221,19 +230,13 @@ fun SettingsScreen(
     val recordConfig by viewModel.recordConfig.collectAsState()
     val screenshotConfig by viewModel.screenshotConfig.collectAsState()
     val floatingBallEnabled by viewModel.floatingBallEnabled.collectAsState()
-    // B-E6 修复：resetAll 不可逆操作加确认对话框（此前点一下即静默清空
-    // 全部自定义参数）
-    var showResetConfirm by androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(false)
-    }
+    // B-E6 修复：resetAll 不可逆操作加确认对话框（此前点一下即静默清空全部自定义参数）
+    var showResetConfirm by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val timeLimitLabels = TIME_LIMIT_LABELS.map { stringResource(it) }
 
     // 语言卡状态：null = 跟随系统；切换即写 state 触发本页重组
     // （AppCompat 在 API<33 时自动重建 Activity，API 33+ 经 per-app locale 全局刷新）
-    val (appLocaleTag, onAppLocaleTagChange) = androidx.compose.runtime.remember {
-        androidx.compose.runtime.mutableStateOf(LocaleCompat.currentAppLocaleTag())
-    }
+    var appLocaleTag by remember { mutableStateOf(LocaleCompat.currentAppLocaleTag()) }
 
     LaunchedEffect(Unit) { viewModel.refresh() }
 
@@ -266,369 +269,71 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            SectionCard(stringResource(R.string.settings_backend_section)) {
-                Text(
-                    stringResource(R.string.settings_backend_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(8.dp))
-                ServiceBackend.entries.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = backend == option,
-                                onClick = { viewModel.setBackend(option) }
-                            )
-                            .padding(vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = backend == option,
-                            onClick = { viewModel.setBackend(option) }
+            BackendSection(
+                backend = backend,
+                backendChangeSaved = backendChangeSaved,
+                onSelectBackend = viewModel::setBackend,
+                onOpenAppInfo = {
+                    context.startActivity(
+                        Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            "package:${context.packageName}".toUri()
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                when (option) {
-                                    ServiceBackend.AUTO -> stringResource(R.string.settings_backend_auto)
-                                    ServiceBackend.PORTER -> stringResource(R.string.settings_backend_porter)
-                                    ServiceBackend.SHIZUKU -> stringResource(R.string.settings_backend_shizuku)
-                                },
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Text(
-                                when (option) {
-                                    ServiceBackend.AUTO -> stringResource(R.string.settings_backend_auto_desc)
-                                    ServiceBackend.PORTER -> stringResource(R.string.settings_backend_porter_desc)
-                                    ServiceBackend.SHIZUKU -> stringResource(R.string.settings_backend_shizuku_desc)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-                if (backendChangeSaved) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.settings_backend_restart_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
                     )
-                    TextButton(
-                        onClick = {
-                            context.startActivity(
-                                Intent(
-                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    "package:${context.packageName}".toUri()
-                                )
-                            )
-                        }
-                    ) {
-                        Text(stringResource(R.string.settings_backend_open_app_info))
-                    }
                 }
-            }
-
-            SectionCard(stringResource(R.string.settings_env_section)) {
-                SettingInfo(
-                stringResource(R.string.settings_env_installed),
-                stringResource(if (env.installed) R.string.settings_yes else R.string.settings_no)
             )
-                Spacer(Modifier.height(8.dp))
-                SettingInfo(
-                stringResource(R.string.settings_env_running),
-                stringResource(
-                    if (env.running) R.string.settings_env_running_yes
-                    else R.string.settings_env_running_no
-                )
+
+            EnvironmentSection(env = env)
+
+            RecordSection(
+                config = recordConfig,
+                onBitrateChange = viewModel::setBitrate,
+                onSizeChange = viewModel::setSize,
+                onTimeLimitChange = viewModel::setTimeLimit,
+                onDisplayIdChange = viewModel::setRecordDisplayId,
+                onBugreportChange = viewModel::setBugreport,
+                onRecordAudioChange = viewModel::setRecordAudio
             )
-                Spacer(Modifier.height(8.dp))
-                SettingInfo(
-                stringResource(R.string.settings_env_granted),
-                stringResource(
-                    if (env.granted) R.string.settings_env_granted_yes
-                    else R.string.settings_env_granted_no
-                )
+
+            ScreenshotSection(
+                config = screenshotConfig,
+                onFormatChange = viewModel::setScreenshotFormat,
+                onDisplayIdChange = viewModel::setScreenshotDisplayId
             )
-                Spacer(Modifier.height(8.dp))
-                SettingInfo(
-                    stringResource(R.string.settings_env_ready),
-                    stringResource(
-                        if (env.ready) R.string.settings_env_ready_yes
-                        else R.string.settings_env_ready_no
-                    )
-                )
-            }
 
-            SectionCard(stringResource(R.string.settings_record_section)) {
-                ChoiceChips(
-                    label = stringResource(R.string.settings_bitrate),
-                    options = BITRATE_LABELS,
-                    selectedValue = recordConfig.bitRateMbps?.toString() ?: "8",
-                    onSelect = { v -> viewModel.setBitrate(v.toInt()) }
-                )
-                Spacer(Modifier.height(12.dp))
-
-                // B-E5 修复：本地输入态与 DataStore 回流解耦（此前 remember(recordConfig.size)
-                // 每敲一键写 DataStore→flow 回流→键变→整个输入态重建 → 光标跳回起始、快输丢字）
-                var sizeInput by androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf(recordConfig.size ?: "")
-                }
-                // 外部变更（resetAll/其他页面）同步进输入框
-                androidx.compose.runtime.LaunchedEffect(recordConfig.size) {
-                    if ((recordConfig.size ?: "") != sizeInput) {
-                        sizeInput = recordConfig.size ?: ""
-                    }
-                }
-                OutlinedTextField(
-                    value = sizeInput,
-                    onValueChange = { new ->
-                        sizeInput = new
-                        viewModel.setSize(new)
-                    },
-                    label = { Text(stringResource(R.string.settings_size_label)) },
-                    placeholder = { Text(stringResource(R.string.settings_size_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-
-                ChoiceChips(
-                    label = stringResource(R.string.settings_time_limit),
-                    options = timeLimitLabels,
-                    selectedValue = when (recordConfig.timeLimitSec) {
-                        0 -> timeLimitLabels[0]
-                        15 -> timeLimitLabels[1]
-                        30 -> timeLimitLabels[2]
-                        60 -> timeLimitLabels[3]
-                        180 -> timeLimitLabels[4]
-                        300 -> timeLimitLabels[5]
-                        600 -> timeLimitLabels[6]
-                        else -> "${recordConfig.timeLimitSec}s"
-                    },
-                    onSelect = { v ->
-                        val sec = TIME_LIMIT_VALUES[
-                            timeLimitLabels.indexOf(v).coerceAtLeast(0)
-                        ]
-                        viewModel.setTimeLimit(sec)
-                    }
-                )
-                // 「不限」= 最长 1 小时自动收尾：App 被杀后 shell 侧
-                // screenrecord 独立存活，时长上限是唯一进程级刹车
-                Text(
-                    stringResource(R.string.settings_time_unlimited_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(Modifier.height(12.dp))
-
-                // B-E5 修复：本地输入态与 DataStore 回流解耦（同上）
-                var recordDisplayId by androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf(recordConfig.displayId?.toString() ?: "")
-                }
-                androidx.compose.runtime.LaunchedEffect(recordConfig.displayId) {
-                    if ((recordConfig.displayId?.toString() ?: "") != recordDisplayId) {
-                        recordDisplayId = recordConfig.displayId?.toString() ?: ""
-                    }
-                }
-                OutlinedTextField(
-                    value = recordDisplayId,
-                    onValueChange = { new ->
-                        recordDisplayId = new
-                        viewModel.setRecordDisplayId(new)
-                    },
-                    label = { Text(stringResource(R.string.settings_display_id_label)) },
-                    placeholder = { Text(stringResource(R.string.settings_display_id_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_bugreport_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_bugreport_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+            FloatingBallSection(
+                enabled = floatingBallEnabled,
+                onToggle = { enabled ->
+                    // 统一走 FloatingBallController（与首页开关/冷启动恢复同源）：
+                    // 权限未到先 Shizuku 静默授权，失败才引导系统设置页
+                    viewModel.toggleBall(enabled) {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                "package:${context.packageName}".toUri()
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                     }
-                    Switch(
-                        checked = recordConfig.bugreport,
-                        onCheckedChange = { viewModel.setBugreport(it) }
-                    )
                 }
-                Spacer(Modifier.height(12.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_audio_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_audio_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = recordConfig.recordAudio,
-                        onCheckedChange = { viewModel.setRecordAudio(it) }
-                    )
-                }
-                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.settings_audio_submix_warning),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                } else {
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        stringResource(R.string.settings_audio_playback_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            SectionCard(stringResource(R.string.settings_screenshot_section)) {
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_format_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_format_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        ScreenshotFormat.entries.forEach { format ->
-                            Row(
-                                modifier = Modifier
-                                    .selectable(
-                                        selected = screenshotConfig.format == format,
-                                        onClick = { viewModel.setScreenshotFormat(format) }
-                                    )
-                                    .padding(vertical = 6.dp)
-                            ) {
-                                RadioButton(
-                                    selected = screenshotConfig.format == format,
-                                    onClick = { viewModel.setScreenshotFormat(format) }
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    format.name,
-                                    modifier = Modifier.align(Alignment.CenterVertically),
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-
-                // B-E5 修复：本地输入态与 DataStore 回流解耦（同上）
-                var screenshotDisplayId by androidx.compose.runtime.remember {
-                    androidx.compose.runtime.mutableStateOf(screenshotConfig.displayId?.toString() ?: "")
-                }
-                androidx.compose.runtime.LaunchedEffect(screenshotConfig.displayId) {
-                    if ((screenshotConfig.displayId?.toString() ?: "") != screenshotDisplayId) {
-                        screenshotDisplayId = screenshotConfig.displayId?.toString() ?: ""
-                    }
-                }
-                OutlinedTextField(
-                    value = screenshotDisplayId,
-                    onValueChange = { new ->
-                        screenshotDisplayId = new
-                        viewModel.setScreenshotDisplayId(new)
-                    },
-                    label = { Text(stringResource(R.string.settings_display_id_label)) },
-                    placeholder = { Text(stringResource(R.string.settings_display_id_placeholder)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            SectionCard(stringResource(R.string.settings_ball_section)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            stringResource(R.string.settings_ball_title),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Text(
-                            stringResource(R.string.settings_ball_desc),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Switch(
-                        checked = floatingBallEnabled,
-                        onCheckedChange = { enabled ->
-                            // 统一走 FloatingBallController（与首页开关/冷启动恢复同源）：
-                            // 权限未到先 Shizuku 静默授权，失败才引导系统设置页
-                            viewModel.toggleBall(enabled) {
-                                context.startActivity(
-                                    Intent(
-                                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                        "package:${context.packageName}".toUri()
-                                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                )
-                            }
-                        }
-                    )
-                }
-            }
+            )
 
             SectionCard(stringResource(R.string.settings_language_section)) {
                 LanguageChoice(
                     selectedTag = appLocaleTag,
                     onSelected = { tag ->
-                        onAppLocaleTagChange(tag)
+                        appLocaleTag = tag
                         LocaleCompat.applyAppLocale(tag)
                     }
                 )
             }
 
-            SectionCard(stringResource(R.string.settings_about_section)) {
-                SettingInfo(
-                    stringResource(R.string.settings_about_version),
-                    com.rainy.screenshot.BuildConfig.VERSION_NAME
-                )
-                Spacer(Modifier.height(8.dp))
-                SettingInfo(
-                    stringResource(R.string.settings_about_project),
-                    "RainyScreenShot · the Rainy Family tools"
-                )
-            }
+            AboutSection()
         }
     }
 
     // B-E6：resetAll 确认对话框（不可逆操作需二次确认）
     if (showResetConfirm) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { showResetConfirm = false },
             title = { Text(stringResource(R.string.settings_reset_confirm_title)) },
             text = { Text(stringResource(R.string.settings_reset_confirm_body)) },
@@ -649,6 +354,320 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun BackendSection(
+    backend: ServiceBackend,
+    backendChangeSaved: Boolean,
+    onSelectBackend: (ServiceBackend) -> Unit,
+    onOpenAppInfo: () -> Unit
+) {
+    SectionCard(stringResource(R.string.settings_backend_section)) {
+        Text(
+            stringResource(R.string.settings_backend_desc),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(8.dp))
+        ServiceBackend.entries.forEach { option ->
+            val (titleRes, descRes) = when (option) {
+                ServiceBackend.AUTO -> R.string.settings_backend_auto to R.string.settings_backend_auto_desc
+                ServiceBackend.PORTER -> R.string.settings_backend_porter to R.string.settings_backend_porter_desc
+                ServiceBackend.SHIZUKU -> R.string.settings_backend_shizuku to R.string.settings_backend_shizuku_desc
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectable(
+                        selected = backend == option,
+                        role = Role.RadioButton,
+                        onClick = { onSelectBackend(option) }
+                    )
+                    .padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RadioButton(selected = backend == option, onClick = null)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text(stringResource(titleRes), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(descRes),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+        if (backendChangeSaved) {
+            Spacer(Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.settings_backend_restart_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary
+            )
+            TextButton(onClick = onOpenAppInfo) {
+                Text(stringResource(R.string.settings_backend_open_app_info))
+            }
+        }
+    }
+}
+
+@Composable
+private fun EnvironmentSection(env: EnvStatus) {
+    SectionCard(stringResource(R.string.settings_env_section)) {
+        SettingInfo(
+            stringResource(R.string.settings_env_installed),
+            stringResource(if (env.installed) R.string.settings_yes else R.string.settings_no)
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingInfo(
+            stringResource(R.string.settings_env_running),
+            stringResource(
+                if (env.running) R.string.settings_env_running_yes
+                else R.string.settings_env_running_no
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingInfo(
+            stringResource(R.string.settings_env_granted),
+            stringResource(
+                if (env.granted) R.string.settings_env_granted_yes
+                else R.string.settings_env_granted_no
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingInfo(
+            stringResource(R.string.settings_env_ready),
+            stringResource(
+                if (env.ready) R.string.settings_env_ready_yes
+                else R.string.settings_env_ready_no
+            )
+        )
+    }
+}
+
+@Composable
+private fun RecordSection(
+    config: RecordConfig,
+    onBitrateChange: (Int) -> Unit,
+    onSizeChange: (String) -> Unit,
+    onTimeLimitChange: (Int) -> Unit,
+    onDisplayIdChange: (String) -> Unit,
+    onBugreportChange: (Boolean) -> Unit,
+    onRecordAudioChange: (Boolean) -> Unit
+) {
+    val timeLimitLabels = TIME_LIMIT_LABELS.map { stringResource(it) }
+    val selectedTimeIndex = TIME_LIMIT_VALUES.indexOf(config.timeLimitSec)
+    val selectedTimeLabel = if (selectedTimeIndex >= 0) {
+        timeLimitLabels[selectedTimeIndex]
+    } else {
+        "${config.timeLimitSec}s"
+    }
+
+    SectionCard(stringResource(R.string.settings_record_section)) {
+        ChoiceChips(
+            label = stringResource(R.string.settings_bitrate),
+            options = BITRATE_LABELS,
+            selectedValue = config.bitRateMbps?.toString() ?: "8",
+            onSelect = { onBitrateChange(it.toInt()) }
+        )
+        Spacer(Modifier.height(12.dp))
+
+        SyncedTextField(
+            externalValue = config.size.orEmpty(),
+            onValueChange = onSizeChange,
+            label = stringResource(R.string.settings_size_label),
+            placeholder = stringResource(R.string.settings_size_placeholder)
+        )
+        Spacer(Modifier.height(12.dp))
+
+        ChoiceChips(
+            label = stringResource(R.string.settings_time_limit),
+            options = timeLimitLabels,
+            selectedValue = selectedTimeLabel,
+            onSelect = { v ->
+                val sec = TIME_LIMIT_VALUES[timeLimitLabels.indexOf(v).coerceAtLeast(0)]
+                onTimeLimitChange(sec)
+            }
+        )
+        // 「不限」= 最长 1 小时自动收尾：App 被杀后 shell 侧 screenrecord 独立存活，时长上限是唯一进程级刹车
+        Text(
+            stringResource(R.string.settings_time_unlimited_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(12.dp))
+
+        SyncedTextField(
+            externalValue = config.displayId?.toString().orEmpty(),
+            onValueChange = onDisplayIdChange,
+            label = stringResource(R.string.settings_display_id_label),
+            placeholder = stringResource(R.string.settings_display_id_placeholder)
+        )
+        Spacer(Modifier.height(12.dp))
+
+        SwitchSettingRow(
+            title = stringResource(R.string.settings_bugreport_title),
+            description = stringResource(R.string.settings_bugreport_desc),
+            checked = config.bugreport,
+            onCheckedChange = onBugreportChange
+        )
+        Spacer(Modifier.height(12.dp))
+
+        SwitchSettingRow(
+            title = stringResource(R.string.settings_audio_title),
+            description = stringResource(R.string.settings_audio_desc),
+            checked = config.recordAudio,
+            onCheckedChange = onRecordAudioChange
+        )
+        Spacer(Modifier.height(6.dp))
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            Text(
+                stringResource(R.string.settings_audio_submix_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
+        } else {
+            Text(
+                stringResource(R.string.settings_audio_playback_note),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ScreenshotSection(
+    config: ScreenshotConfig,
+    onFormatChange: (ScreenshotFormat) -> Unit,
+    onDisplayIdChange: (String) -> Unit
+) {
+    SectionCard(stringResource(R.string.settings_screenshot_section)) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.settings_format_title),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Text(
+                    stringResource(R.string.settings_format_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                ScreenshotFormat.entries.forEach { format ->
+                    Row(
+                        modifier = Modifier
+                            .selectable(
+                                selected = config.format == format,
+                                role = Role.RadioButton,
+                                onClick = { onFormatChange(format) }
+                            )
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(selected = config.format == format, onClick = null)
+                        Spacer(Modifier.width(6.dp))
+                        Text(format.name, style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        SyncedTextField(
+            externalValue = config.displayId?.toString().orEmpty(),
+            onValueChange = onDisplayIdChange,
+            label = stringResource(R.string.settings_display_id_label),
+            placeholder = stringResource(R.string.settings_display_id_placeholder)
+        )
+    }
+}
+
+@Composable
+private fun FloatingBallSection(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit
+) {
+    SectionCard(stringResource(R.string.settings_ball_section)) {
+        SwitchSettingRow(
+            title = stringResource(R.string.settings_ball_title),
+            description = stringResource(R.string.settings_ball_desc),
+            checked = enabled,
+            onCheckedChange = onToggle
+        )
+    }
+}
+
+@Composable
+private fun AboutSection() {
+    SectionCard(stringResource(R.string.settings_about_section)) {
+        SettingInfo(
+            stringResource(R.string.settings_about_version),
+            BuildConfig.VERSION_NAME
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingInfo(
+            stringResource(R.string.settings_about_project),
+            "RainyScreenShot · the Rainy Family tools"
+        )
+    }
+}
+
+/**
+ * 本地输入态与外部 DataStore 回流解耦，防止每敲一键就重建状态导致光标跳回或丢字（B-E5）。
+ */
+@Composable
+private fun SyncedTextField(
+    externalValue: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    placeholder: String
+) {
+    var input by remember { mutableStateOf(externalValue) }
+    LaunchedEffect(externalValue) {
+        if (externalValue != input) {
+            input = externalValue
+        }
+    }
+    OutlinedTextField(
+        value = input,
+        onValueChange = { new ->
+            input = new
+            onValueChange(new)
+        },
+        label = { Text(label) },
+        placeholder = { Text(placeholder) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+@Composable
+private fun SwitchSettingRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }
 
@@ -713,7 +732,7 @@ private fun LanguageChoice(
                     .fillMaxWidth()
                     .selectable(
                         selected = tag == selectedTag,
-                        role = androidx.compose.ui.semantics.Role.RadioButton
+                        role = Role.RadioButton
                     ) { onSelected(tag) }
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically

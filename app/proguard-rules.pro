@@ -26,16 +26,6 @@
 -dontwarn dagger.hilt.**
 -dontwarn javax.inject.**
 
-# kotlinx.serialization
--dontnote kotlinx.serialization.**
--keep,includedescriptorclasses class com.rainy.screenshot.**$$serializer { *; }
--keepclassmembers class com.rainy.screenshot.** {
-    *** Companion;
-}
--keepclasseswithmembers class com.rainy.screenshot.** {
-    kotlinx.serialization.KSerializer serializer(...);
-}
-
 # Shell-uid internal audio capture (loaded dynamically via app_process)
 -keep class com.rainy.screenshot.capture.audio.AudioCaptureMain {
     public static void main(java.lang.String[]);
