@@ -9,7 +9,9 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.rainy.screenshot.capture.AvcProfile
 import com.rainy.screenshot.capture.RecordConfig
+import com.rainy.screenshot.capture.VideoCodec
 import com.rainy.screenshot.capture.ScreenshotConfig
 import com.rainy.screenshot.capture.ScreenshotFormat
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -68,6 +70,13 @@ class SettingsStore @Inject constructor(
         private val KEY_REC_DISPLAY_ID = stringPreferencesKey("rec_display_id")
         private val KEY_REC_BUGREPORT = booleanPreferencesKey("rec_bugreport")
         private val KEY_REC_AUDIO = booleanPreferencesKey("rec_audio")
+        private val KEY_REC_USE_SCREENRECORD = booleanPreferencesKey("rec_use_screenrecord")
+        private val KEY_REC_VIDEO_CODEC = stringPreferencesKey("rec_video_codec")
+        private val KEY_REC_AVC_PROFILE = stringPreferencesKey("rec_avc_profile")
+        private val KEY_REC_AVC_REF_FRAMES = intPreferencesKey("rec_avc_ref_frames")
+        private val KEY_REC_AVC_CABAC = booleanPreferencesKey("rec_avc_cabac")
+        private val KEY_REC_AUDIO_BITRATE = intPreferencesKey("rec_audio_bitrate_kbps")
+        private val KEY_REC_SAVE_WAV = booleanPreferencesKey("rec_save_wav")
 
         // 截屏
         private val KEY_SS_FORMAT = stringPreferencesKey("ss_format")
@@ -84,7 +93,22 @@ class SettingsStore @Inject constructor(
             timeLimitSec = prefs[KEY_REC_TIME_LIMIT] ?: RecordConfig.DEFAULT.timeLimitSec,
             displayId = prefs[KEY_REC_DISPLAY_ID]?.toLongOrNull(),
             bugreport = prefs[KEY_REC_BUGREPORT] ?: RecordConfig.DEFAULT.bugreport,
-            recordAudio = prefs[KEY_REC_AUDIO] ?: RecordConfig.DEFAULT.recordAudio
+            recordAudio = prefs[KEY_REC_AUDIO] ?: RecordConfig.DEFAULT.recordAudio,
+            useScreenrecord = prefs[KEY_REC_USE_SCREENRECORD] ?: RecordConfig.DEFAULT.useScreenrecord,
+            videoCodec = runCatching {
+                VideoCodec.valueOf(prefs[KEY_REC_VIDEO_CODEC] ?: RecordConfig.DEFAULT.videoCodec.name)
+            }.getOrDefault(RecordConfig.DEFAULT.videoCodec),
+            avcProfile = runCatching {
+                AvcProfile.valueOf(prefs[KEY_REC_AVC_PROFILE] ?: RecordConfig.DEFAULT.avcProfile.name)
+            }.getOrDefault(RecordConfig.DEFAULT.avcProfile),
+            avcRefFrames = prefs[KEY_REC_AVC_REF_FRAMES]
+                ?.takeIf { it in RecordConfig.SUPPORTED_REF_FRAMES }
+                ?: RecordConfig.DEFAULT.avcRefFrames,
+            avcCabac = prefs[KEY_REC_AVC_CABAC] ?: RecordConfig.DEFAULT.avcCabac,
+            audioBitRateKbps = prefs[KEY_REC_AUDIO_BITRATE]
+                ?.takeIf { it in RecordConfig.SUPPORTED_AUDIO_BITRATES_KBPS }
+                ?: RecordConfig.DEFAULT.audioBitRateKbps,
+            saveWavSidecar = prefs[KEY_REC_SAVE_WAV] ?: RecordConfig.DEFAULT.saveWavSidecar
         )
     }
 
@@ -126,6 +150,13 @@ class SettingsStore @Inject constructor(
                 ?: prefs.remove(KEY_REC_DISPLAY_ID)
             prefs[KEY_REC_BUGREPORT] = config.bugreport
             prefs[KEY_REC_AUDIO] = config.recordAudio
+            prefs[KEY_REC_USE_SCREENRECORD] = config.useScreenrecord
+            prefs[KEY_REC_VIDEO_CODEC] = config.videoCodec.name
+            prefs[KEY_REC_AVC_PROFILE] = config.avcProfile.name
+            prefs[KEY_REC_AVC_REF_FRAMES] = config.avcRefFrames
+            prefs[KEY_REC_AVC_CABAC] = config.avcCabac
+            prefs[KEY_REC_AUDIO_BITRATE] = config.audioBitRateKbps
+            prefs[KEY_REC_SAVE_WAV] = config.saveWavSidecar
         }
     }
 
