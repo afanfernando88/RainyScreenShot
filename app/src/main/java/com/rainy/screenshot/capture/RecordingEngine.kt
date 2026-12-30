@@ -146,50 +146,64 @@ class RecordingEngine @Inject constructor(
         val fileName = CaptureFileNamer.timestampName(PREFIX_RECORDING, "mp4")
         val out = File(dir, fileName)
 
-        // 启动命令（§10 实测：直接 screenrecord & ，父 sh 挂起等待）
-        val bgCmd = buildString {
-            append("screenrecord ")
-            append(config.toArgs())
-            append(ShellExecutor.shellQuote(out.absolutePath))
-            append(" 1>/dev/null 2>&1 &")
-        }
-
-        // 桥接下 newProcess 会阻塞等待 Porter shell 服务进程启动（首次/服务死亡后），不能在主线程调用；
-        // 取消时结果会被丢弃，先记下已启动的进程以便收尾（同 B4）
-        var started: Process? = null
-        val shProcess = try {
-            withContext(Dispatchers.IO) { shellExecutor.newProcess(bgCmd).also { started = it } }
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            runCatching { started?.destroy() }
-            throw e
-        }
-
-        // 定位真实 screenrecord pid（B9 修复：全量 + cmdline 校验）
-        val pid: Int = try {
-            locateScreenrecordPid(out.name)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            // B4 附注修复：协程取消（磁贴/页面销毁）不是启动失败，
-            // 直接上抛，避免污染状态机
-            runCatching { shProcess.destroy() }
-            throw e
-        } catch (e: Exception) {
-            // B4 修复：定位失败 = 兜底清理已启动的录制
-            runCatching {
-                val orphan = locateScreenrecordPid(out.name)
-                shellExecutor.exec("kill -INT $orphan", timeoutMs = 2_000L)
-            }
-            runCatching { shProcess.destroy() }
-            throw ShellException.Execution(
-                -1,
-                "screenrecord failed to start (pid locate: ${e.message})"
-            )
-        }
-
-        val videoStartedAt = System.currentTimeMillis()
+        // Audio starts first so the MP4 audio track begins at 0 (the muxer drops the extra
+        // lead-in). A late audio track leaves a leading gap that some players ignore.
         val audioStart = if (config.recordAudio) {
-            startAudioCapture(out, config)
+            val audioLimit = if (config.timeLimitSec > 0) config.timeLimitSec + 10 else 3610
+            startAudioCapture(out, config.copy(timeLimitSec = audioLimit))
         } else {
             null
+        }
+
+        val pid: Int
+        val shProcess: Process
+        val videoStartedAt: Long
+        try {
+            // 启动命令（§10 实测：直接 screenrecord & ，父 sh 挂起等待）
+            val bgCmd = buildString {
+                append("screenrecord ")
+                append(config.toArgs())
+                append(ShellExecutor.shellQuote(out.absolutePath))
+                append(" 1>/dev/null 2>&1 &")
+            }
+
+            // 桥接下 newProcess 会阻塞等待 Porter shell 服务进程启动（首次/服务死亡后），不能在主线程调用；
+            // 取消时结果会被丢弃，先记下已启动的进程以便收尾（同 B4）
+            var started: Process? = null
+            shProcess = try {
+                withContext(Dispatchers.IO) { shellExecutor.newProcess(bgCmd).also { started = it } }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                runCatching { started?.destroy() }
+                throw e
+            }
+
+            // 定位真实 screenrecord pid（B9 修复：全量 + cmdline 校验）
+            pid = try {
+                locateScreenrecordPid(out.name)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // B4 附注修复：协程取消（磁贴/页面销毁）不是启动失败，
+                // 直接上抛，避免污染状态机
+                runCatching { shProcess.destroy() }
+                throw e
+            } catch (e: Exception) {
+                // B4 修复：定位失败 = 兜底清理已启动的录制
+                runCatching {
+                    val orphan = locateScreenrecordPid(out.name)
+                    shellExecutor.exec("kill -INT $orphan", timeoutMs = 2_000L)
+                }
+                runCatching { shProcess.destroy() }
+                throw ShellException.Execution(
+                    -1,
+                    "screenrecord failed to start (pid locate: ${e.message})"
+                )
+            }
+
+            videoStartedAt = System.currentTimeMillis()
+        } catch (t: Throwable) {
+            if (audioStart != null) {
+                withContext(kotlinx.coroutines.NonCancellable) { abortAudio(out, audioStart) }
+            }
+            throw t
         }
 
         val audioOk = audioStart != null && audioStart.error == null
@@ -617,6 +631,18 @@ class RecordingEngine @Inject constructor(
         val audioStop: File,
         val error: String?
     )
+
+    /** Stops the audio process when the video fails to start. */
+    private suspend fun abortAudio(videoOut: File, audio: AudioStartResult) {
+        runCatching {
+            shellExecutor.exec("touch ${ShellExecutor.shellQuote(audio.audioStop.absolutePath)}", timeoutMs = 2_000L)
+        }
+        audio.audioPid?.let { runCatching { waitForAudioExit(it, 2_000L) } }
+        runCatching { audio.process?.destroy() }
+        runCatching {
+            cleanupAudioTempFiles(videoOut.nameWithoutExtension, audio.audioOut, audio.audioMeta, audio.audioStop)
+        }
+    }
 
     private suspend fun startAudioCapture(videoOut: File, config: RecordConfig): AudioStartResult {
         val stem = videoOut.nameWithoutExtension
