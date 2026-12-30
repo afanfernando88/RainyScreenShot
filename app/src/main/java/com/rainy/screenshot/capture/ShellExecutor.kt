@@ -2,6 +2,7 @@ package com.rainy.screenshot.capture
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -47,6 +48,12 @@ class ShellExecutor @Inject constructor(
 
         /** 任务栏/面板操作命令超时（settings/cmd 本地操作，5s 足够） */
         private const val TILE_OP_TIMEOUT_MS = 5_000L
+
+        /** 公共输出目录（screencap/screenrecord 经 shell 直写） */
+        const val PUBLIC_OUTPUT_DIR_PATH = "/storage/emulated/0/Movies/Rainy"
+
+        /** POSIX 单引号转义，防御路径中出现单引号或空白字符 */
+        fun shellQuote(value: String): String = "'${value.replace("'", "'\\''")}'"
     }
 
     // ─────────────────────────────────────────────
@@ -300,11 +307,120 @@ class ShellExecutor @Inject constructor(
     }
 
     /**
-     * App 私有外部目录根（历史页扫描用）。
+     * App 私有外部目录根（历史遗留文件扫描用）。
      * shell uid 与 app uid 对该目录均有读写权（TECH_NOTES §6 实测）。
      */
     fun outputRootDir(): File =
         appContext.getExternalFilesDir(null) ?: appContext.filesDir
+
+    /** 公共输出目录（`/storage/emulated/0/Movies/Rainy/`）。 */
+    fun publicOutputDir(): File = File(PUBLIC_OUTPUT_DIR_PATH)
+
+    /** 构建公共输出目录下的目标文件（不创建文件/目录，目录由 shell `mkdir -p` 创建）。 */
+    fun newPublicOutputFile(fileName: String): File = File(publicOutputDir(), fileName)
+
+    /**
+     * 通过 shell `mkdir -p` 创建输出目录（默认公共目录 `/storage/emulated/0/Movies/Rainy/`）。
+     *
+     * @throws ShellException.Execution 目录创建失败时抛出
+     */
+    suspend fun ensureOutputDir(dir: File = publicOutputDir()): File {
+        val quoted = shellQuote(dir.absolutePath)
+        val result = exec("mkdir -p $quoted", timeoutMs = TILE_OP_TIMEOUT_MS)
+        if (result.exitCode != 0) {
+            throw ShellException.Execution(
+                result.exitCode,
+                "mkdir -p failed for ${dir.absolutePath}: ${result.stderr}"
+            )
+        }
+        return dir
+    }
+
+    /** 通知 MediaStore 扫描指定文件（PNG/MP4 落盘或删除后调用）。 */
+    fun scanMediaFile(file: File, mimeType: String?) {
+        runCatching {
+            MediaScannerConnection.scanFile(
+                appContext,
+                arrayOf(file.absolutePath),
+                mimeType?.let { arrayOf(it) },
+                null
+            )
+        }
+    }
+
+    /** 通过 shell 读取文件大小（字节），用于 RAW 等 Scoped Storage 隐藏文件校验；失败返回 -1L。 */
+    suspend fun getFileSizeViaShell(file: File): Long = runCatching {
+        val result = exec("stat -c %s ${shellQuote(file.absolutePath)} 2>/dev/null", timeoutMs = 2_000L)
+        if (result.exitCode == 0) result.stdout.trim().toLongOrNull() ?: -1L else -1L
+    }.getOrDefault(-1L)
+
+    /** 通过 shell 删除文件（app 无法自行删除公共目录/shell 属主文件时兜底）。 */
+    suspend fun deleteFileViaShell(file: File): Boolean = runCatching {
+        val result = exec("rm -f ${shellQuote(file.absolutePath)}", timeoutMs = 3_000L)
+        result.exitCode == 0
+    }.getOrDefault(false)
+
+    /** shell 侧文件元数据（RAW 非媒体文件列表用）。 */
+    data class ShellFileEntry(
+        val file: File,
+        val sizeBytes: Long,
+        val lastModifiedMs: Long
+    )
+
+    /**
+     * 通过 shell 列出指定目录下匹配后缀的文件（用于 RAW 非媒体文件及未授媒体权限时的录屏恢复兜底）。
+     */
+    suspend fun listFilesViaShell(
+        dir: File,
+        globName: String,
+        extension: String,
+        namePrefix: String? = null
+    ): List<ShellFileEntry> {
+        if (!isEnvironmentReady()) return emptyList()
+        val pattern = "${shellQuote(dir.absolutePath)}/$globName"
+        val result = runCatching {
+            // 使用 tab 分隔 size/mtime(sec)/path，兼容文件名不含换行符的场景
+            exec("stat -c '%s\t%Y\t%n' $pattern 2>/dev/null", timeoutMs = TILE_OP_TIMEOUT_MS)
+        }.getOrNull() ?: return emptyList()
+        if (result.stdout.isBlank()) return emptyList()
+        return result.stdout.lineSequence()
+            .mapNotNull { line ->
+                val parts = line.split('\t', limit = 3)
+                if (parts.size != 3) return@mapNotNull null
+                val size = parts[0].trim().toLongOrNull() ?: return@mapNotNull null
+                val mtimeSec = parts[1].trim().toLongOrNull() ?: return@mapNotNull null
+                val path = parts[2].trim()
+                if (size <= 0L || path.isEmpty() || path.contains('*')) return@mapNotNull null
+                val f = File(path)
+                if (!f.extension.equals(extension, ignoreCase = true)) return@mapNotNull null
+                if (namePrefix != null && !f.name.startsWith(namePrefix)) return@mapNotNull null
+                ShellFileEntry(file = f, sizeBytes = size, lastModifiedMs = mtimeSec * 1000L)
+            }
+            .toList()
+    }
+
+    /**
+     * 通过 shell 列出指定目录下的 `.raw` 文件（Android 不将 RAW 视为媒体，Scoped Storage 下 app 无法直接列举/stat）。
+     */
+    suspend fun listRawFilesViaShell(dir: File = publicOutputDir()): List<ShellFileEntry> =
+        listFilesViaShell(dir = dir, globName = "*.raw", extension = "raw")
+
+    /**
+     * 通过 shell 将不可直读的文件（如公共目录中的 `.raw`）复制到 app externalCacheDir/share_raw/ 供 FileProvider 分享。
+     * 注意：必须使用 externalCacheDir（Android/data/<pkg>/cache/），shell uid 2000 经 ext_data_rw 可写且 app 可读；
+     * 内部 cacheDir（/data/user/0/<pkg>/cache/）shell 无权写入。
+     */
+    suspend fun copyFileToShareCacheViaShell(source: File): File? = withContext(Dispatchers.IO) {
+        val extCache = appContext.externalCacheDir ?: return@withContext null
+        val shareDir = File(extCache, "share_raw")
+        if (!shareDir.exists() && !shareDir.mkdirs()) {
+            runCatching { ensureOutputDir(shareDir) }.getOrNull() ?: return@withContext null
+        }
+        val dest = File(shareDir, source.name)
+        val cmd = "cp -f ${shellQuote(source.absolutePath)} ${shellQuote(dest.absolutePath)} && chmod 660 ${shellQuote(dest.absolutePath)}"
+        val result = runCatching { exec(cmd, timeoutMs = SCREENSHOT_TIMEOUT_MS) }.getOrNull()
+        if (result?.exitCode == 0 && dest.exists() && dest.length() > 0L) dest else null
+    }
 
     /**
      * 通过 Shizuku shell 静默授予本应用悬浮窗权限。

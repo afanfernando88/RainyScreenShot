@@ -408,9 +408,12 @@ class FloatingBallService : Service() {
         }
     }
 
-    /** 预览最新截图（PNG/RAW，取 Screenshots 目录最新文件）。 */
+    /** 预览最新截图（PNG，合并公共目录 Movies/Rainy 与遗留私有 Screenshots 目录；RAW 不可预览已排除）。 */
     private fun openLatestImage() {
-        val latest = latestFile(com.rainy.screenshot.capture.ScreenshotEngine.DIR_SCREENSHOTS)
+        val latest = latestFile(
+            legacySubDir = com.rainy.screenshot.capture.ScreenshotEngine.DIR_SCREENSHOTS,
+            extensions = setOf("png")
+        )
         if (latest == null) {
             Toast.makeText(LocaleCompat.localized(this), R.string.ball_toast_no_screenshot, Toast.LENGTH_SHORT).show()
             return
@@ -418,9 +421,12 @@ class FloatingBallService : Service() {
         PreviewActivity.start(this, latest, isVideo = false)
     }
 
-    /** 预览最新视频（Recordings 目录最新 mp4）。 */
+    /** 预览最新视频（合并公共目录 Movies/Rainy 与遗留私有 Recordings 目录）。 */
     private fun openLatestVideo() {
-        val latest = latestFile(com.rainy.screenshot.capture.RecordingEngine.DIR_RECORDINGS)
+        val latest = latestFile(
+            legacySubDir = com.rainy.screenshot.capture.RecordingEngine.DIR_RECORDINGS,
+            extensions = setOf("mp4")
+        )
         if (latest == null) {
             Toast.makeText(LocaleCompat.localized(this), R.string.ball_toast_no_video, Toast.LENGTH_SHORT).show()
             return
@@ -428,17 +434,25 @@ class FloatingBallService : Service() {
         PreviewActivity.start(this, latest, isVideo = true)
     }
 
-    /** 指定子目录下最新文件（无文件返回 null；排除正在写入的录制文件）。 */
-    private fun latestFile(subDir: String): File? {
-        val root = applicationContext.getExternalFilesDir(null)
+    /** 公共目录与遗留私有子目录下最新可预览文件（无文件返回 null；排除正在写入的录制文件）。 */
+    private fun latestFile(legacySubDir: String, extensions: Set<String>): File? {
+        val publicDir = File(com.rainy.screenshot.capture.ShellExecutor.PUBLIC_OUTPUT_DIR_PATH)
+        val legacyRoot = applicationContext.getExternalFilesDir(null)
             ?: applicationContext.filesDir
-        val dir = File(root, subDir)
+        val legacyDir = File(legacyRoot, legacySubDir)
         // 正在录制的输出文件：内容未定稿，跳过
         val writing = (app.recordingSessionManager.currentState()
             as? RecordingSessionManager.SessionState.Recording)?.outputFile?.absolutePath
-        return dir.listFiles()
-            ?.filter { it.isFile && it.length() > 0L && it.absolutePath != writing }
-            ?.maxByOrNull { it.lastModified() }
+        return listOf(publicDir, legacyDir)
+            .flatMap { dir -> dir.listFiles()?.toList().orEmpty() }
+            .distinctBy { it.absolutePath }
+            .filter { f ->
+                f.isFile &&
+                    f.length() > 0L &&
+                    f.absolutePath != writing &&
+                    f.extension.lowercase(java.util.Locale.US) in extensions
+            }
+            .maxByOrNull { it.lastModified() }
     }
 
     /** 录制中 → 红色 REC；空闲 → 樱粉画布 + 草莓粉取景框/镜头。 */

@@ -55,13 +55,13 @@
     <string name="status_recording">Recording</string>
     <string name="status_recording_desc">Invisible to the target app · No status-bar indicator · %1$s</string>
     <string name="status_completed">Completed</string>
-    <string name="status_completed_desc">Recorded %1$d s · file in private storage</string>
+    <string name="status_completed_desc">Recorded %1$d s · saved to Movies/Rainy</string>
     <string name="status_failed">Last action failed</string>
     <string name="status_idle">Ready</string>
     <string name="status_idle_desc">Shizuku shell channel standing by</string>
     <!-- Home · Info card -->
     <string name="info_title">How it works</string>
-    <string name="info_body">• Capture runs through Shizuku shell, not MediaProjection\n• No system dialogs, no cast icon in the status bar, no callbacks to the target app\n• Quick Settings tiles work anywhere (except on the secure lock screen)\n• Outputs are stored in private app storage; preview/share/delete on the History page</string>
+    <string name="info_body">• Capture runs through Shizuku shell, not MediaProjection\n• No system dialogs, no cast icon in the status bar, no callbacks to the target app\n• Quick Settings tiles work anywhere (except on the secure lock screen)\n• Outputs are saved to Movies/Rainy; preview/share/delete on the History page</string>
     <!-- Home · Error mapping (shared by Toast and status card) -->
     <string name="err_porter_not_installed">Porter is not installed. Install Porter or choose another backend.</string>
     <string name="err_porter_not_running">Porter is not running. Start Porter or choose another backend.</string>

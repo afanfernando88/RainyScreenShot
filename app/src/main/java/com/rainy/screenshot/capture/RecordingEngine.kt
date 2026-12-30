@@ -117,15 +117,16 @@ class RecordingEngine @Inject constructor(
     suspend fun start(config: RecordConfig): ActiveRecording = sessionMutex.withLock {
         active?.let { throw ShellException.Execution(-1, "recording already active") }
 
-        // 输出文件（App 私有外部目录，shell 可写，TECH_NOTES §6）
+        // 输出文件（公共目录 /storage/emulated/0/Movies/Rainy/，shell mkdir -p 后直写）
+        val dir = shellExecutor.ensureOutputDir()
         val fileName = CaptureFileNamer.timestampName(PREFIX_RECORDING, "mp4")
-        val out = shellExecutor.newOutputFile(DIR_RECORDINGS, fileName)
+        val out = File(dir, fileName)
 
         // 启动命令（§10 实测：直接 screenrecord & ，父 sh 挂起等待）
         val bgCmd = buildString {
             append("screenrecord ")
             append(config.toArgs())
-            append("'${out.absolutePath}'")
+            append(ShellExecutor.shellQuote(out.absolutePath))
             append(" 1>/dev/null 2>&1 &")
         }
 
@@ -321,11 +322,12 @@ class RecordingEngine @Inject constructor(
 
         // chmod 660（失败重试一次；再失败 Log 记录——不中断收尾，
         // 但留排查线索：shell 环境劣化时 600 文件可定位）
+        val quoted = ShellExecutor.shellQuote(file.absolutePath)
         runCatching {
-            shellExecutor.exec("chmod 660 '${file.absolutePath}'", timeoutMs = 2_000L)
+            shellExecutor.exec("chmod 660 $quoted", timeoutMs = 2_000L)
         }.onFailure {
             runCatching {
-                shellExecutor.exec("chmod 660 '${file.absolutePath}'", timeoutMs = 2_000L)
+                shellExecutor.exec("chmod 660 $quoted", timeoutMs = 2_000L)
             }.onFailure {
                 Log.w(
                     "RainyRec",
@@ -333,6 +335,8 @@ class RecordingEngine @Inject constructor(
                 )
             }
         }
+        // 通知 MediaStore 索引已完成定稿的视频
+        shellExecutor.scanMediaFile(file, "video/mp4")
     }
 
     /** 等待 mp4 定稿（文件大小连续两次相同，最长 [FINALIZE_TIMEOUT_MS]）。 */
@@ -342,7 +346,8 @@ class RecordingEngine @Inject constructor(
             withTimeout(FINALIZE_TIMEOUT_MS) {
                 while (true) {
                     delay(500)
-                    val size = file.length()
+                    val appSize = file.length()
+                    val size = if (appSize > 0L) appSize else shellExecutor.getFileSizeViaShell(file)
                     if (size == lastSize && size > 0) {
                         return@withTimeout
                     }
@@ -438,9 +443,20 @@ class RecordingEngine @Inject constructor(
     fun isEnvironmentReadyQuiet(): Boolean =
         runCatching { shellExecutor.isEnvironmentReady() }.getOrDefault(false)
 
-    /** 录制输出目录。 */
-    fun recordingsDir(): File =
-        shellExecutor.newOutputFile(DIR_RECORDINGS, ".keep").parentFile!!
+    /** 录制输出目录（公共目录 `/storage/emulated/0/Movies/Rainy/`）。 */
+    fun recordingsDir(): File = shellExecutor.publicOutputDir()
+
+    /** 历史遗留私有录制目录（`Android/data/<pkg>/files/Recordings`）。 */
+    fun legacyRecordingsDir(): File = File(shellExecutor.outputRootDir(), DIR_RECORDINGS)
+
+    /** 通过 shell 列举公共目录中的 `rainy_rec_*.mp4`（未授权 `READ_MEDIA_VIDEO` 时恢复兜底）。 */
+    suspend fun listPublicRecordingsViaShell(): List<ShellExecutor.ShellFileEntry> =
+        shellExecutor.listFilesViaShell(
+            dir = recordingsDir(),
+            globName = "rainy_rec_*.mp4",
+            extension = "mp4",
+            namePrefix = "rainy_rec_"
+        )
 
     /** 按输出文件名定位 screenrecord pid（恢复场景）。 */
     suspend fun findPidByFile(fileName: String): Int? =
@@ -474,13 +490,18 @@ class RecordingEngine @Inject constructor(
         true
     }
 
-    /** 录制目录 600 权限孤儿清扫（M3）。 */
+    /** 录制目录 600 权限孤儿清扫（M3：公共目录 + 历史遗留私有目录）。 */
     suspend fun sweepRecordingPerms() {
         runCatching {
-            shellExecutor.exec(
-                "chmod 660 '${recordingsDir().absolutePath}'/rainy_rec_*.mp4",
-                timeoutMs = 3_000L
-            )
+            val publicGlob = "${ShellExecutor.shellQuote(recordingsDir().absolutePath)}/rainy_rec_*.mp4"
+            shellExecutor.exec("chmod 660 $publicGlob 2>/dev/null", timeoutMs = 3_000L)
+        }
+        val legacyDir = legacyRecordingsDir()
+        if (legacyDir.isDirectory) {
+            runCatching {
+                val legacyGlob = "${ShellExecutor.shellQuote(legacyDir.absolutePath)}/rainy_rec_*.mp4"
+                shellExecutor.exec("chmod 660 $legacyGlob 2>/dev/null", timeoutMs = 3_000L)
+            }
         }
     }
 
@@ -504,10 +525,11 @@ class RecordingEngine @Inject constructor(
         if (outputFile != null) {
             runCatching {
                 shellExecutor.exec(
-                    "chmod 660 '${outputFile.absolutePath}'",
+                    "chmod 660 ${ShellExecutor.shellQuote(outputFile.absolutePath)}",
                     timeoutMs = 2_000L
                 )
             }
+            shellExecutor.scanMediaFile(outputFile, "video/mp4")
         }
     }
 }

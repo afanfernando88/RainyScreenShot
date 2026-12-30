@@ -52,13 +52,13 @@
     <string name="status_recording">录制中</string>
     <string name="status_recording_desc">目标 App 无感知 · 无状态栏指示 · %1$s</string>
     <string name="status_completed">已完成</string>
-    <string name="status_completed_desc">已录制 %1$d 秒 · 文件在私有目录</string>
+    <string name="status_completed_desc">已录制 %1$d 秒 · 已保存到 Movies/Rainy</string>
     <string name="status_failed">上次操作失败</string>
     <string name="status_idle">就绪</string>
     <string name="status_idle_desc">Shizuku shell 通道待命</string>
     <!-- 首页 · 使用说明卡 -->
     <string name="info_title">使用说明</string>
-    <string name="info_body">• 截屏/录屏经 Shizuku shell 执行，不经 MediaProjection\n• 无系统弹窗、无状态栏投屏图标、目标 App 无回调\n• 快捷磁贴可在任意界面下拉触发（安全锁屏下除外）\n• 输出保存在 APP 私有目录，历史页可预览/分享/删除</string>
+    <string name="info_body">• 截屏/录屏经 Shizuku shell 执行，不经 MediaProjection\n• 无系统弹窗、无状态栏投屏图标、目标 App 无回调\n• 快捷磁贴可在任意界面下拉触发（安全锁屏下除外）\n• 输出保存在 Movies/Rainy，历史页可预览/分享/删除</string>
     <!-- 首页 · 错误映射（Toast 与状态卡同源） -->
     <string name="err_porter_not_installed">未安装 Porter，请安装 Porter 或选择其他后端</string>
     <string name="err_porter_not_running">Porter 未运行，请启动 Porter 或选择其他后端</string>

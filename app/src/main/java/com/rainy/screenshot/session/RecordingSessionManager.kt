@@ -173,11 +173,25 @@ class RecordingSessionManager @Inject constructor(
         // 文件正是从这条链漏掉的）
         recordingEngine.sweepRecordingPerms()
 
-        val dir = recordingEngine.recordingsDir()
-        val candidates = dir.listFiles { f -> f.name.startsWith("rainy_rec_") }
-            ?.filter { System.currentTimeMillis() - it.lastModified() < 60_000 }
-            ?.sortedByDescending { CaptureFileNamer.parseTimestampName(it.name) ?: it.lastModified() }
-            ?: return
+        val now = System.currentTimeMillis()
+        val fileCandidates = listOf(recordingEngine.recordingsDir(), recordingEngine.legacyRecordingsDir())
+            .flatMap { dir ->
+                dir.listFiles { f -> f.name.startsWith("rainy_rec_") && f.name.endsWith(".mp4", ignoreCase = true) }
+                    ?.toList()
+                    .orEmpty()
+            }
+            .map { f -> f to f.lastModified() }
+        val shellCandidates = recordingEngine.listPublicRecordingsViaShell()
+            .map { entry -> entry.file to entry.lastModifiedMs }
+        val candidates = (fileCandidates + shellCandidates)
+            .groupBy { it.first.absolutePath }
+            .values
+            .map { entries ->
+                entries.maxByOrNull { it.second }!!
+            }
+            .filter { now - it.second < 60_000 }
+            .sortedByDescending { (file, mtime) -> CaptureFileNamer.parseTimestampName(file.name) ?: mtime }
+            .map { it.first }
         if (candidates.isEmpty()) return
 
         // N7 边界：restore 使用当前持久化配置（而非 DEFAULT）

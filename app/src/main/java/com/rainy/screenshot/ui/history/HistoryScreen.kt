@@ -71,7 +71,11 @@ data class CaptureItem(
     val file: File,
     val isVideo: Boolean,
     /** 是否为 RAW 原始像素文件（16 字节头 + 裸 RGBA，不可预览） */
-    val isRaw: Boolean = false
+    val isRaw: Boolean = false,
+    /** 文件字节大小（RAW 经 shell stat 获取，避免 Scoped Storage 下 length() 为 0） */
+    val sizeBytes: Long = file.length(),
+    /** 修改时间戳毫秒（RAW 经 shell stat 获取） */
+    val lastModifiedMs: Long = file.lastModified()
 )
 
 @HiltViewModel
@@ -83,14 +87,17 @@ class HistoryViewModel @Inject constructor(
     private val _items = MutableStateFlow<List<CaptureItem>>(emptyList())
     val items: StateFlow<List<CaptureItem>> = _items.asStateFlow()
 
-    /** App 私有外部目录根（Screenshots/、Recordings/ 的父目录） */
-    private val outputRoot: File by lazy { shellExecutor.outputRootDir() }
+    /** 公共输出目录（`/storage/emulated/0/Movies/Rainy/`） */
+    private val publicDir: File by lazy { shellExecutor.publicOutputDir() }
+
+    /** App 私有外部目录根（遗留 Screenshots/、Recordings/ 的父目录） */
+    private val legacyOutputRoot: File by lazy { shellExecutor.outputRootDir() }
 
     init {
         refresh()
     }
 
-    /** 扫描两个产出目录，合并按修改时间倒序（排除正在写入的录制文件）。 */
+    /** 扫描公共输出目录（含 shell RAW）、遗留私有目录，合并去重按修改时间倒序。 */
     fun refresh() {
         viewModelScope.launch {
             // 正在写入的录制文件（内容未定稿，预览必错、误删=数据丢失）
@@ -98,33 +105,110 @@ class HistoryViewModel @Inject constructor(
                 as? com.rainy.screenshot.session.RecordingSessionManager.SessionState.Recording)
                 ?.outputFile?.absolutePath
             val list = withContext(Dispatchers.IO) {
-                scanDir(ScreenshotEngine.DIR_SCREENSHOTS, video = false, writing) +
-                    scanDir(RecordingEngine.DIR_RECORDINGS, video = true, writing)
+                val publicMedia = scanPublicDir(writing)
+                val publicRaw = shellExecutor.listRawFilesViaShell(publicDir)
+                    .filter { it.file.absolutePath != writing }
+                    .map { entry ->
+                        CaptureItem(
+                            file = entry.file,
+                            isVideo = false,
+                            isRaw = true,
+                            sizeBytes = entry.sizeBytes,
+                            lastModifiedMs = entry.lastModifiedMs
+                        )
+                    }
+                val legacyScreenshots = scanLegacyDir(ScreenshotEngine.DIR_SCREENSHOTS, video = false, writing)
+                val legacyRecordings = scanLegacyDir(RecordingEngine.DIR_RECORDINGS, video = true, writing)
+                (publicMedia + publicRaw + legacyScreenshots + legacyRecordings)
+                    .distinctBy { it.file.absolutePath }
+                    .sortedByDescending { it.lastModifiedMs }
             }
-            _items.value = list.sortedByDescending { it.file.lastModified() }
+            _items.value = list
         }
     }
 
-    private fun scanDir(subDir: String, video: Boolean, writing: String?): List<CaptureItem> {
-        val dir = File(outputRoot, subDir)
+    private fun scanPublicDir(writing: String?): List<CaptureItem> {
+        if (!publicDir.isDirectory) return emptyList()
+        return publicDir.listFiles()
+            ?.filter { it.isFile && it.length() > 0L && it.absolutePath != writing }
+            ?.mapNotNull { f ->
+                val ext = f.extension.lowercase(java.util.Locale.US)
+                when (ext) {
+                    "mp4" -> CaptureItem(
+                        file = f,
+                        isVideo = true,
+                        isRaw = false,
+                        sizeBytes = f.length(),
+                        lastModifiedMs = f.lastModified()
+                    )
+                    "png" -> CaptureItem(
+                        file = f,
+                        isVideo = false,
+                        isRaw = false,
+                        sizeBytes = f.length(),
+                        lastModifiedMs = f.lastModified()
+                    )
+                    "raw" -> CaptureItem(
+                        file = f,
+                        isVideo = false,
+                        isRaw = true,
+                        sizeBytes = f.length(),
+                        lastModifiedMs = f.lastModified()
+                    )
+                    else -> null
+                }
+            }
+            ?: emptyList()
+    }
+
+    private fun scanLegacyDir(subDir: String, video: Boolean, writing: String?): List<CaptureItem> {
+        val dir = File(legacyOutputRoot, subDir)
         if (!dir.isDirectory) return emptyList()
         return dir.listFiles()
             ?.filter { it.isFile && it.length() > 0L && it.absolutePath != writing }
             ?.map { f ->
                 val isRaw = f.extension.equals("raw", ignoreCase = true)
-                CaptureItem(file = f, isVideo = video, isRaw = isRaw)
+                CaptureItem(
+                    file = f,
+                    isVideo = video,
+                    isRaw = isRaw,
+                    sizeBytes = f.length(),
+                    lastModifiedMs = f.lastModified()
+                )
             }
             ?: emptyList()
     }
 
-    /** 删除记录（App 自己私有目录文件，直接删）。 */
+    /** 删除记录：优先 app 自行删除，失败则回退 shell `rm -f`；公共媒体删除后通知 MediaStore。 */
     fun delete(item: CaptureItem, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
             val ok = withContext(Dispatchers.IO) {
-                runCatching { item.file.delete() }.getOrDefault(false)
+                val appDeleted = runCatching { item.file.delete() }.getOrDefault(false)
+                val deleted = if (appDeleted) {
+                    true
+                } else {
+                    shellExecutor.deleteFileViaShell(item.file)
+                }
+                if (deleted && !item.isRaw && item.file.parentFile?.absolutePath == publicDir.absolutePath) {
+                    val mime = if (item.isVideo) "video/mp4" else "image/png"
+                    shellExecutor.scanMediaFile(item.file, mime)
+                }
+                deleted
             }
             if (ok) refresh()
             onDone(ok)
+        }
+    }
+
+    /** 准备可分享文件（公共目录 RAW 不可直读时通过 shell 复制到 cache/share_raw/）。 */
+    fun prepareShareFile(item: CaptureItem, onReady: (File?) -> Unit) {
+        if (!item.isRaw || item.file.canRead()) {
+            onReady(item.file)
+            return
+        }
+        viewModelScope.launch {
+            val staged = shellExecutor.copyFileToShareCacheViaShell(item.file)
+            onReady(staged)
         }
     }
 }
@@ -204,7 +288,19 @@ fun HistoryScreen(
                             }
                         },
                         onDelete = { confirmDelete = item },
-                        onShare = { shareFile(context, item) }
+                        onShare = {
+                            viewModel.prepareShareFile(item) { target ->
+                                if (target != null) {
+                                    shareFile(context, item, target)
+                                } else {
+                                    android.widget.Toast.makeText(
+                                        context,
+                                        context.getString(R.string.common_unknown_error),
+                                        android.widget.Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        }
                     )
                 }
             }
@@ -218,7 +314,16 @@ fun HistoryScreen(
             text = { Text(item.file.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.delete(item) { confirmDelete = null }
+                    viewModel.delete(item) { ok ->
+                        confirmDelete = null
+                        if (!ok) {
+                            android.widget.Toast.makeText(
+                                context,
+                                context.getString(R.string.common_unknown_error),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
                 }) {
                     Text(
                         stringResource(R.string.common_delete),
@@ -262,7 +367,7 @@ private fun CaptureItemCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    "${formatSize(item.file.length())} · ${formatWhen(item.file.lastModified())}",
+                    "${formatSize(item.sizeBytes)} · ${formatWhen(item.lastModifiedMs)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -348,12 +453,21 @@ private fun loadThumbnail(context: Context, file: File, maxPx: Int = 120): andro
  * 分享单个文件（FileProvider content:// URI + ACTION_SEND chooser）。
  * MIME：png/image、mp4/video、raw/octet-stream。
  */
-private fun shareFile(context: Context, item: CaptureItem) {
-    val uri = FileProvider.getUriForFile(
-        context,
-        "${context.packageName}.fileprovider",
-        item.file
-    )
+private fun shareFile(context: Context, item: CaptureItem, target: File = item.file) {
+    val uri = runCatching {
+        FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            target
+        )
+    }.getOrNull() ?: run {
+        android.widget.Toast.makeText(
+            context,
+            context.getString(R.string.common_unknown_error),
+            android.widget.Toast.LENGTH_SHORT
+        ).show()
+        return
+    }
     val mime = when {
         item.isVideo -> "video/mp4"
         item.isRaw -> "application/octet-stream"

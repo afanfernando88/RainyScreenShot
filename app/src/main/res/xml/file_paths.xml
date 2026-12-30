@@ -1,8 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- FileProvider 路径映射：App 私有外部目录（截图/录屏产出去处） -->
+<!-- FileProvider 路径映射：公共输出目录、历史遗留私有目录与 RAW 分享缓存 -->
 <paths>
-    <!-- Android/data/<pkg>/files 根（Screenshots/、Recordings/ 均在其中） -->
+    <!-- 公共输出目录：/storage/emulated/0/Movies/Rainy/ -->
+    <external-path
+        name="rainy_movies"
+        path="Movies/Rainy" />
+    <!-- 历史遗留私有目录：Android/data/<pkg>/files（Screenshots/、Recordings/） -->
     <external-files-path
         name="rainy_output"
         path="." />
+    <!-- RAW 文件分享中转目录（Scoped Storage 下经 shell 复制到 Android/data/<pkg>/cache/share_raw） -->
+    <external-cache-path
+        name="rainy_share_cache"
+        path="share_raw" />
 </paths>

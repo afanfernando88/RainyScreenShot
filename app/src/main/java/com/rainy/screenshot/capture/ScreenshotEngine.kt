@@ -60,14 +60,14 @@ class ScreenshotEngine @Inject constructor(
      * 执行一次静默截屏。
      *
      * @param config 截屏参数（含格式 PNG/RAW）
-     * @return 生成的截图文件（App 私有目录）
+     * @return 生成的截图文件（公共目录 `/storage/emulated/0/Movies/Rainy/`）
      * @throws ShellException 环境问题 / 执行失败
      */
     suspend fun capture(config: ScreenshotConfig = ScreenshotConfig.DEFAULT): File {
         val fileName = CaptureFileNamer.timestampName(
             PREFIX_SCREENSHOT, config.fileExtension
         )
-        val target = shellExecutor.newOutputFile(DIR_SCREENSHOTS, fileName)
+        val target = shellExecutor.newPublicOutputFile(fileName)
         return captureTo(target, config)
     }
 
@@ -79,9 +79,9 @@ class ScreenshotEngine @Inject constructor(
      * 而不是静默产出校验失败；多屏支持在阶段 3 实现后缀文件收集。
      *
      * 格式（TECH_NOTES §2 实测）：
-     * - PNG：`screencap -p` → PNG 文件
+     * - PNG：`screencap -p` → PNG 文件（落盘后触发 MediaScanner 扫描）
      * - RAW：无 `-p` → 16 字节头（width/height/format）+ 裸 RGBA_8888
-     *   （3.2 节实测 1440x3200 → 18432016 字节 = 16 + 1440*3200*4）
+     *   （Android 不将 RAW 视为媒体，访问与校验走 shell）
      */
     suspend fun captureTo(target: File, config: ScreenshotConfig): File {
         if (config.allDisplays) {
@@ -90,29 +90,37 @@ class ScreenshotEngine @Inject constructor(
                 "allDisplays is not supported yet (screencap -a appends _N suffix to FILENAME); coming in stage 3"
             )
         }
-        // 路径含空格的防御（私有目录不会含空格，但保持健壮）
         val path = target.absolutePath
+        val quotedPath = ShellExecutor.shellQuote(path)
         val displayArgs = buildString {
             config.displayId?.let { append("-d $it ") }
         }
         // RAW：不带 -p（16 字节头 + 裸像素）；PNG：-p
         val pngFlag = if (config.format == ScreenshotFormat.PNG) " -p" else ""
-        // 隐藏悬浮球（含菜单）→ 截屏 → 恢复
+        // 隐藏悬浮球（含菜单）→ shell mkdir -p → 截屏 → 恢复
         hideBall()
         try {
-            val command = "screencap $displayArgs$pngFlag '$path' 1>'/dev/null' 2>&1"
+            target.parentFile?.let { shellExecutor.ensureOutputDir(it) }
+            val command = "screencap $displayArgs$pngFlag $quotedPath 1>'/dev/null' 2>&1"
             val result = shellExecutor.exec(command)
 
             if (result.exitCode != 0) {
                 throw ShellException.Execution(result.exitCode, result.stderr)
             }
             // 校验：PNG 至少 1 字节；RAW 必须 ≥ 16 字节头 + 像素
+            // Scoped Storage 下 app 可能无法直接 stat RAW 或尚未授权的公共文件，回退 shell stat
             val minSize = if (config.format == ScreenshotFormat.RAW) 16L else 1L
-            if (!target.exists() || target.length() < minSize) {
+            val appSize = if (target.exists()) target.length() else -1L
+            val actualSize = if (appSize >= minSize) appSize else shellExecutor.getFileSizeViaShell(target)
+            if (actualSize < minSize) {
                 throw ShellException.Execution(
                     -1,
                     "screencap produced no output at $path"
                 )
+            }
+            // PNG 通知 MediaStore 索引；RAW 非媒体文件不扫描（由 shell 管理）
+            if (config.format == ScreenshotFormat.PNG) {
+                shellExecutor.scanMediaFile(target, "image/png")
             }
         } finally {
             showBall()

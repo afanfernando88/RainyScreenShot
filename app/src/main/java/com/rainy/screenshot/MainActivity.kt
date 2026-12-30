@@ -1,9 +1,14 @@
 package com.rainy.screenshot
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import com.rainy.screenshot.capture.ShellExecutor
 import com.rainy.screenshot.ui.RainyScreenShotNavHost
 import com.rainy.screenshot.ui.components.RainyBackground
@@ -22,6 +27,8 @@ import rikka.shizuku.Shizuku
  * 权限策略（阶段 3 增强）：
  *  - 启动即主动请求 Shizuku 授权（requestPermission），
  *    避免用户手动去 Shizuku 应用里操作。
+ *  - 启动即检查并请求媒体读取权限（API 33+：READ_MEDIA_IMAGES / READ_MEDIA_VIDEO；
+ *    API 31–32：READ_EXTERNAL_STORAGE），用于读取 `/storage/emulated/0/Movies/Rainy/` 中的截图与录屏。
  *  - 悬浮窗权限可通过 Shizuku shell 静默授予（appops set，见 ShellExecutor）。
  */
 @AndroidEntryPoint
@@ -32,14 +39,23 @@ class MainActivity : AppCompatActivity() {
 
     private var shizukuPermissionListener: Shizuku.OnRequestPermissionResultListener? = null
 
+    private val mediaPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { _ ->
+        // 媒体权限弹窗结束后再触发 Shizuku 授权，避免首启双弹窗叠加竞争
+        registerShizukuPermissionRequest()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 主动请求 Shizuku 授权：注册结果监听 + 若未授权则拉起请求。
+        // 主动请求媒体读取权限与 Shizuku 授权：
         // 仅首次创建时发起（savedInstanceState == null 排除旋转重建重复弹框，
         // 审计记录 2：配置变更不应重复打扰）
         if (savedInstanceState == null) {
-            registerShizukuPermissionRequest()
+            if (!requestMediaPermissionsIfNeeded()) {
+                registerShizukuPermissionRequest()
+            }
         }
 
         enableEdgeToEdge()
@@ -50,6 +66,29 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * 按系统版本请求读取公共目录 `/storage/emulated/0/Movies/Rainy/` 所需的媒体权限。
+     * @return true 表示已发起运行时授权弹窗（后续由回调衔接 Shizuku 授权）；false 表示无需弹窗。
+     */
+    private fun requestMediaPermissionsIfNeeded(): Boolean {
+        val required = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VIDEO
+            )
+        } else {
+            arrayOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        val missing = required.filter { perm ->
+            ContextCompat.checkSelfPermission(this, perm) != PackageManager.PERMISSION_GRANTED
+        }
+        if (missing.isEmpty()) return false
+        return runCatching {
+            mediaPermissionLauncher.launch(missing.toTypedArray())
+            true
+        }.getOrDefault(false)
     }
 
     /**

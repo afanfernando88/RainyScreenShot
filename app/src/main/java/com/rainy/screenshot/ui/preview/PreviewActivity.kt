@@ -220,7 +220,14 @@ private fun VideoPreview(file: File, resumePos: Int, onReady: (VideoView?) -> Un
     AndroidView(
         factory = { ctx ->
             VideoView(ctx).apply {
-                setVideoURI(Uri.fromFile(file))
+                val uri = runCatching {
+                    androidx.core.content.FileProvider.getUriForFile(
+                        ctx,
+                        "${ctx.packageName}.fileprovider",
+                        file
+                    )
+                }.getOrElse { Uri.fromFile(file) }
+                setVideoURI(uri)
                 val controller = MediaController(ctx)
                 setMediaController(controller)
                 controller.setAnchorView(this)
