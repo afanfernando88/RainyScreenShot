@@ -190,6 +190,10 @@ class SettingsViewModel @Inject constructor(
         settingsStore.setRecordConfig(recordConfig.value.copy(avcProfile = profile))
     }
 
+    fun setVideoFps(fps: Int) = launchEdit {
+        settingsStore.setRecordConfig(recordConfig.value.copy(videoFps = fps))
+    }
+
     fun setAudioBitrate(kbps: Int) = launchEdit {
         settingsStore.setRecordConfig(recordConfig.value.copy(audioBitRateKbps = kbps))
     }
@@ -227,6 +231,7 @@ private val SIZE_REGEX = Regex("^\\d+x\\d+$")
 
 /** 码率档位文案（Mbps） */
 private val BITRATE_LABELS = listOf("1", "4", "8", "12", "16", "24", "32")
+private val VIDEO_FPS_LABELS = RecordConfig.SUPPORTED_VIDEO_FPS.map { "$it" }
 private val AUDIO_BITRATE_LABELS = RecordConfig.SUPPORTED_AUDIO_BITRATES_KBPS.map { "$it" }
 
 /** 时长档位：秒 → 资源 id（0 = 「不限」档：normalized() 层封顶 1 小时自动收尾） */
@@ -319,6 +324,7 @@ fun SettingsScreen(
                 onUseScreenrecordChange = viewModel::setUseScreenrecord,
                 onVideoCodecChange = viewModel::setVideoCodec,
                 onAvcProfileChange = viewModel::setAvcProfile,
+                onVideoFpsChange = viewModel::setVideoFps,
                 onAudioBitrateChange = viewModel::setAudioBitrate,
                 onSaveWavChange = viewModel::setSaveWavSidecar
             )
@@ -488,6 +494,7 @@ private fun RecordSection(
     onUseScreenrecordChange: (Boolean) -> Unit,
     onVideoCodecChange: (VideoCodec) -> Unit,
     onAvcProfileChange: (AvcProfile) -> Unit,
+    onVideoFpsChange: (Int) -> Unit,
     onAudioBitrateChange: (Int) -> Unit,
     onSaveWavChange: (Boolean) -> Unit
 ) {
@@ -541,6 +548,13 @@ private fun RecordSection(
                     }
                 )
             }
+            Spacer(Modifier.height(12.dp))
+            ChoiceChips(
+                label = stringResource(R.string.settings_video_fps_label),
+                options = VIDEO_FPS_LABELS,
+                selectedValue = config.videoFps.toString(),
+                onSelect = { onVideoFpsChange(it.toInt()) }
+            )
             Text(
                 stringResource(R.string.settings_video_codec_note),
                 style = MaterialTheme.typography.bodySmall,
@@ -821,7 +835,8 @@ private fun LanguageChoice(
         null to stringResource(R.string.settings_language_system),
         "zh" to stringResource(R.string.settings_language_zh),
         "zh-TW" to stringResource(R.string.settings_language_zh_tw),
-        "en" to stringResource(R.string.settings_language_en)
+        "en" to stringResource(R.string.settings_language_en),
+        "id" to stringResource(R.string.settings_language_id)
     )
     Column(modifier = Modifier.fillMaxWidth()) {
         languages.forEach { (tag, name) ->

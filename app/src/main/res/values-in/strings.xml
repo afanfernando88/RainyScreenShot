@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- ═══ Common ═══ -->
+    <string name="app_name">Rainy Screenshot</string>
+    <string name="common_back">Kembali</string>
+    <string name="common_refresh">Segarkan</string>
+    <string name="common_cancel">Batal</string>
+    <string name="common_delete">Hapus</string>
+    <string name="common_share">Bagikan</string>
+    <string name="common_no_recording">Tidak ada rekaman yang sedang berjalan</string>
+    <string name="common_unknown_error">Kesalahan tidak dikenal</string>
+    <!-- ═══ Tile labels (shown in Quick Settings) ═══ -->
+    <string name="tile_screenshot">Screenshot Senyap</string>
+    <string name="tile_record">Rekam Layar Senyap</string>
+    <!-- ═══ Home ═══ -->
+    <string name="home_nav_history">Riwayat</string>
+    <string name="home_nav_settings">Setelan</string>
+    <string name="home_record_stop">Hentikan rekaman</string>
+    <string name="home_record_start">Rekam layar senyap</string>
+    <string name="home_record_toast_start">Rekaman dimulai (tidak terlihat)</string>
+    <string name="home_record_toast_stop">Rekaman disimpan (%1$d dtk)</string>
+    <string name="home_toast_failed">Aksi gagal: %1$s</string>
+    <string name="home_delay_button">Screenshot 3 dtk lagi</string>
+    <string name="home_delay_toast_start">Mengambil screenshot dalam 3 detik</string>
+    <string name="home_delay_toast_done">Screenshot tunda selesai</string>
+    <string name="home_delay_toast_failed">Screenshot tunda gagal: %1$s</string>
+    <!-- Home · Quick Settings tiles card -->
+    <string name="tile_card_title">Ubin Setelan Cepat</string>
+    <string name="tile_card_desc">Tambahkan secara manual ke panel Setelan Cepat; mengetuk ubin akan otomatis menutup panel sebelum mengambil layar, jadi panel tidak ikut terekam</string>
+    <string name="tile_row_screenshot">Ubin screenshot senyap</string>
+    <string name="tile_row_record">Ubin rekam layar senyap</string>
+    <string name="tile_add">Tambah</string>
+    <string name="tile_remove">Hapus</string>
+    <string name="tile_add_failed">Gagal menambahkan, coba lagi nanti</string>
+    <string name="tile_remove_failed">Gagal menghapus, coba lagi nanti</string>
+    <string name="tile_state_env_not_ready">Shizuku belum siap</string>
+    <string name="tile_state_added">Sudah di Setelan Cepat</string>
+    <string name="tile_state_not_added">Belum di Setelan Cepat</string>
+    <!-- Home · Floating ball card -->
+    <string name="ball_card_title">Bola melayang</string>
+    <string name="ball_card_on">Aktif · rekam/pratinjau dari aplikasi mana saja</string>
+    <string name="ball_card_off">Nonaktif · aktifkan untuk dipakai di mana saja</string>
+    <string name="ball_card_hint">• Perekaman juga bisa lewat ubin: tambahkan dari kartu ubin di beranda\n• Hasil bisa dilihat dan dibagikan di halaman Riwayat</string>
+    <string name="ball_card_history">Lihat riwayat</string>
+    <!-- Home · Environment guide card -->
+    <string name="env_guide_title">Shizuku belum siap</string>
+    <string name="env_guide_title_porter">Porter belum siap</string>
+    <string name="env_guide_body">Perekaman senyap membutuhkan izin shell Shizuku. Langkah:\n1. Pasang Shizuku\n2. Jalankan layanannya lewat ADB atau Root\n3. Beri izin ke “Rainy Screenshot” di dalam Shizuku</string>
+    <string name="env_guide_body_porter">Perekaman senyap membutuhkan izin shell Porter. Langkah:\n1. Pasang Porter (eu.darken.porter)\n2. Jalankan layanannya lewat ADB atau Root di Porter\n3. Beri izin ke “Rainy Screenshot” di dalam Porter</string>
+    <!-- Home · Status card -->
+    <string name="status_recording">Merekam</string>
+    <string name="status_recording_desc">Tidak terlihat oleh aplikasi target · Tanpa ikon status bar · %1$s</string>
+    <string name="status_completed">Selesai</string>
+    <string name="status_completed_desc">Terekam %1$d dtk · disimpan ke Movies/Rainy</string>
+    <string name="status_failed">Aksi terakhir gagal</string>
+    <string name="status_idle">Siap</string>
+    <string name="status_idle_desc">Saluran shell Shizuku siaga</string>
+    <!-- Home · Info card -->
+    <string name="info_title">Cara kerja</string>
+    <string name="info_body">• Perekaman berjalan lewat shell Shizuku, bukan MediaProjection\n• Tanpa pop-up izin, tanpa ikon rekam di status bar, tanpa callback ke aplikasi target\n• Ubin Setelan Cepat bisa dipakai di mana saja (kecuali layar kunci aman)\n• Hasil disimpan ke Movies/Rainy; pratinjau/bagikan/hapus di halaman Riwayat</string>
+    <!-- Home · Error mapping -->
+    <string name="err_porter_not_installed">Porter belum terpasang. Pasang Porter atau pilih backend lain.</string>
+    <string name="err_porter_not_running">Porter belum berjalan. Jalankan Porter atau pilih backend lain.</string>
+    <string name="err_porter_not_granted">Akses Porter belum diberikan. Izinkan aplikasi ini di Porter.</string>
+    <string name="err_shizuku_not_installed">Shizuku belum terpasang. Pasang dan aktifkan Shizuku terlebih dahulu</string>
+    <string name="err_shizuku_not_running">Shizuku belum berjalan. Jalankan layanannya di aplikasi Shizuku</string>
+    <string name="err_shizuku_not_granted">Izin Shizuku belum diberikan untuk aplikasi ini. Izinkan di Shizuku</string>
+    <string name="err_already_active">Sedang merekam. Hentikan rekaman saat ini terlebih dahulu</string>
+    <string name="err_no_active_recording">Tidak ada rekaman yang sedang berjalan</string>
+    <string name="err_timeout">Perintah kehabisan waktu. Coba lagi (lingkungan Shizuku mungkin sedang tidak stabil)</string>
+    <string name="err_still_alive">Sinyal berhenti belum berhasil; rekaman masih berjalan. Coba hentikan lagi</string>
+    <string name="err_kill_failed">Gagal mengirim sinyal berhenti; rekaman mungkin masih berjalan. Coba lagi</string>
+    <string name="err_pid_locate">Proses rekaman gagal dimulai (PID tidak ditemukan); dibersihkan otomatis</string>
+    <string name="err_exited_unexpectedly">Proses rekaman berhenti tiba-tiba; file mungkin tidak lengkap</string>
+    <!-- ═══ Settings ═══ -->
+    <string name="settings_title">Setelan</string>
+    <string name="settings_backend_section">Backend layanan</string>
+    <string name="settings_backend_desc">Pilih apakah API kompatibel Shizuku disediakan oleh Porter atau Shizuku. Paksa berhenti lalu buka ulang aplikasi setelah mengubah opsi ini.</string>
+    <string name="settings_backend_auto">Otomatis</string>
+    <string name="settings_backend_auto_desc">Utamakan Porter; gunakan Shizuku jika Porter tidak terpasang</string>
+    <string name="settings_backend_porter">Porter</string>
+    <string name="settings_backend_porter_desc">Selalu gunakan Porter; jangan diam-diam beralih ke Shizuku jika Porter berhenti</string>
+    <string name="settings_backend_shizuku">Shizuku</string>
+    <string name="settings_backend_shizuku_desc">Selalu gunakan Shizuku</string>
+    <string name="settings_backend_restart_note">Tersimpan. Proses saat ini belum berpindah backend. Paksa berhenti aplikasi dari Info aplikasi, lalu buka kembali.</string>
+    <string name="settings_backend_open_app_info">Buka Info aplikasi</string>
+    <string name="settings_reset_cd">Kembalikan ke default</string>
+    <string name="settings_env_section">Lingkungan layanan</string>
+    <string name="settings_env_installed">Terpasang</string>
+    <string name="settings_env_running">Status layanan</string>
+    <string name="settings_env_granted">Izin aplikasi</string>
+    <string name="settings_env_ready">Status keseluruhan</string>
+    <string name="settings_yes">Ya</string>
+    <string name="settings_no">Tidak</string>
+    <string name="settings_env_running_yes">Berjalan</string>
+    <string name="settings_env_running_no">Tidak berjalan</string>
+    <string name="settings_env_granted_yes">Diizinkan</string>
+    <string name="settings_env_granted_no">Belum diizinkan</string>
+    <string name="settings_env_ready_yes">Siap</string>
+    <string name="settings_env_ready_no">Belum siap (periksa item di atas)</string>
+    <string name="settings_record_section">Opsi perekaman</string>
+    <string name="settings_bitrate">Bitrate</string>
+    <string name="settings_size_label">Resolusi (kosong = sesuai layar)</string>
+    <string name="settings_size_placeholder">mis. 1280x720 atau 1920x1080</string>
+    <string name="settings_time_limit">Batas durasi</string>
+    <string name="settings_time_unlimited">Tanpa batas</string>
+    <string name="settings_time_15s">15 dtk</string>
+    <string name="settings_time_30s">30 dtk</string>
+    <string name="settings_time_1m">1 mnt</string>
+    <string name="settings_time_3m">3 mnt</string>
+    <string name="settings_time_5m">5 mnt</string>
+    <string name="settings_time_10m">10 mnt</string>
+    <string name="settings_time_unlimited_note">“Tanpa batas” = otomatis berhenti maksimal setelah 1 jam</string>
+    <string name="settings_display_id_label">display-id (kosong = layar utama)</string>
+    <string name="settings_display_id_placeholder">Cek lewat dumpsys SurfaceFlinger --display-id</string>
+    <string name="settings_bugreport_title">Overlay bugreport</string>
+    <string name="settings_bugreport_desc">Tampilkan stempel waktu dan info sistem di atas rekaman</string>
+    <string name="settings_screenshot_section">Opsi screenshot</string>
+    <string name="settings_format_title">Format keluaran</string>
+    <string name="settings_format_desc">PNG berukuran kecil dan mudah dibuka; RAW berisi header 16-byte + piksel mentah dengan ukuran sangat besar</string>
+    <string name="settings_ball_section">Bola melayang</string>
+    <string name="settings_ball_title">Bola kontrol melayang persisten</string>
+    <string name="settings_ball_desc">Ketuk di mana saja untuk mulai/berhenti merekam, bisa digeser · izin diberikan otomatis lewat Shizuku; hanya membuka setelan sistem jika gagal</string>
+    <string name="settings_language_section">Bahasa</string>
+    <string name="settings_language_system">Ikuti sistem</string>
+    <string name="settings_language_zh">简体中文</string>
+    <string name="settings_language_zh_tw">繁體中文</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_id">Bahasa Indonesia</string>
+    <string name="settings_about_section">Tentang</string>
+    <string name="settings_about_version">Versi</string>
+    <string name="settings_about_project">Proyek</string>
+    <string name="settings_reset_confirm_title">Kembalikan ke default?</string>
+    <string name="settings_reset_confirm_body">Semua parameter kustom (opsi perekaman/screenshot) akan dihapus. Sakelar bola melayang tidak terpengaruh.</string>
+    <string name="settings_reset_confirm_button">Reset</string>
+    <!-- ═══ History ═══ -->
+    <string name="history_title">Riwayat</string>
+    <string name="history_empty">Belum ada hasil\nRekaman dan screenshot akan muncul di sini otomatis</string>
+    <string name="history_raw_toast">Data RAW tidak bisa dipratinjau. Bagikan dan konversi dengan aplikasi lain</string>
+    <string name="history_delete_confirm_title">Hapus item ini?</string>
+    <string name="history_tap_preview">Ketuk untuk pratinjau</string>
+    <string name="history_thumb_video">Video</string>
+    <string name="history_thumb_raw">Data RAW</string>
+    <string name="history_thumb_image">Gambar</string>
+    <string name="history_share_chooser">Bagikan %1$s</string>
+    <!-- ═══ Preview ═══ -->
+    <string name="preview_unavailable">Tidak bisa dipratinjau (file RAW atau gagal dekode)</string>
+    <string name="preview_play_error">Pemutaran gagal (kesalahan %1$d/%2$d)</string>
+    <!-- ═══ Floating ball ═══ -->
+    <string name="ball_menu_stop_record">■ Hentikan rekaman</string>
+    <string name="ball_menu_start_record">● Mulai merekam</string>
+    <string name="ball_menu_screenshot">📸 Screenshot sekarang</string>
+    <string name="ball_menu_latest_image">🖼 Screenshot terbaru</string>
+    <string name="ball_menu_latest_video">🎬 Video terbaru</string>
+    <string name="ball_toast_screenshot_failed">Screenshot gagal</string>
+    <string name="ball_toast_no_screenshot">Belum ada screenshot</string>
+    <string name="ball_toast_no_video">Belum ada rekaman</string>
+    <!-- ═══ Internal audio recording ═══ -->
+    <string name="home_record_toast_start_audio_warn">Hanya merekam video — audio gagal: %1$s</string>
+    <string name="home_record_toast_stop_audio_warn">Video disimpan (%1$d dtk), audio gagal: %2$s</string>
+    <string name="status_audio_warning">Peringatan audio: %1$s</string>
+    <string name="settings_audio_title">Rekam audio</string>
+    <string name="settings_audio_desc">Rekam audio internal perangkat (bukan mikrofon) dalam AAC-LC, 48 kHz stereo</string>
+    <string name="settings_audio_playback_note">Android 13+: memakai playback capture agar suara speaker perangkat tetap terdengar.</string>
+    <string name="settings_audio_submix_warning">Android 12: memakai REMOTE_SUBMIX — speaker perangkat akan dibisukan selama merekam.</string>
+    <string name="settings_use_screenrecord_title">Gunakan screenrecord</string>
+    <string name="settings_use_screenrecord_desc">Aktif: rekam dengan screenrecord bawaan Android. Nonaktif: pakai encoder aplikasi sendiri untuk memilih codec, profile, dan FPS.</string>
+    <string name="settings_video_codec_label">Codec Video</string>
+    <string name="settings_codec_avc">AVC (H.264)</string>
+    <string name="settings_codec_hevc">HEVC (H.265)</string>
+    <string name="settings_avc_profile_label">Profil AVC</string>
+    <string name="settings_video_fps_label">Frame Rate (FPS)</string>
+    <string name="settings_avc_profile_high">High</string>
+    <string name="settings_avc_profile_baseline">Baseline</string>
+    <string name="settings_video_codec_note">Opsi ini hanya berlaku saat screenrecord nonaktif.</string>
+    <string name="settings_audio_bitrate_label">Bitrate Audio AAC (kbps)</string>
+    <string name="settings_save_wav_title">Simpan WAV terpisah (pcm_s16le)</string>
+    <string name="settings_save_wav_desc">Simpan file .wav 48 kHz stereo tanpa kompresi (~11,5 MB/mnt), tetap berjalan walau audio AAC di MP4 dimatikan.</string>
+</resources>

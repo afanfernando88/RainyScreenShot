@@ -127,6 +127,7 @@
     <string name="settings_language_zh">简体中文</string>
     <string name="settings_language_zh_tw">繁體中文</string>
     <string name="settings_language_en">English</string>
+    <string name="settings_language_id">Bahasa Indonesia</string>
     <string name="settings_about_section">About</string>
     <string name="settings_about_version">Version</string>
     <string name="settings_about_project">Project</string>
@@ -169,6 +170,7 @@
     <string name="settings_codec_avc">AVC (H.264)</string>
     <string name="settings_codec_hevc">HEVC (H.265)</string>
     <string name="settings_avc_profile_label">AVC Profile</string>
+    <string name="settings_video_fps_label">Frame Rate (FPS)</string>
     <string name="settings_avc_profile_high">High</string>
     <string name="settings_avc_profile_baseline">Baseline</string>
     <string name="settings_video_codec_note">These apply only while screenrecord is off.</string>
