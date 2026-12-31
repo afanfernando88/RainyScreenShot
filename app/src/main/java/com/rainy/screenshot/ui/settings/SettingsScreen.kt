@@ -190,14 +190,6 @@ class SettingsViewModel @Inject constructor(
         settingsStore.setRecordConfig(recordConfig.value.copy(avcProfile = profile))
     }
 
-    fun setAvcRefFrames(frames: Int) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(avcRefFrames = frames))
-    }
-
-    fun setAvcCabac(enabled: Boolean) = launchEdit {
-        settingsStore.setRecordConfig(recordConfig.value.copy(avcCabac = enabled))
-    }
-
     fun setAudioBitrate(kbps: Int) = launchEdit {
         settingsStore.setRecordConfig(recordConfig.value.copy(audioBitRateKbps = kbps))
     }
@@ -236,7 +228,6 @@ private val SIZE_REGEX = Regex("^\\d+x\\d+$")
 /** 码率档位文案（Mbps） */
 private val BITRATE_LABELS = listOf("1", "4", "8", "12", "16", "24", "32")
 private val AUDIO_BITRATE_LABELS = RecordConfig.SUPPORTED_AUDIO_BITRATES_KBPS.map { "$it" }
-private val REF_FRAME_VALUES = RecordConfig.SUPPORTED_REF_FRAMES
 
 /** 时长档位：秒 → 资源 id（0 = 「不限」档：normalized() 层封顶 1 小时自动收尾） */
 private val TIME_LIMIT_LABELS = listOf(
@@ -328,8 +319,6 @@ fun SettingsScreen(
                 onUseScreenrecordChange = viewModel::setUseScreenrecord,
                 onVideoCodecChange = viewModel::setVideoCodec,
                 onAvcProfileChange = viewModel::setAvcProfile,
-                onAvcRefFramesChange = viewModel::setAvcRefFrames,
-                onAvcCabacChange = viewModel::setAvcCabac,
                 onAudioBitrateChange = viewModel::setAudioBitrate,
                 onSaveWavChange = viewModel::setSaveWavSidecar
             )
@@ -499,8 +488,6 @@ private fun RecordSection(
     onUseScreenrecordChange: (Boolean) -> Unit,
     onVideoCodecChange: (VideoCodec) -> Unit,
     onAvcProfileChange: (AvcProfile) -> Unit,
-    onAvcRefFramesChange: (Int) -> Unit,
-    onAvcCabacChange: (Boolean) -> Unit,
     onAudioBitrateChange: (Int) -> Unit,
     onSaveWavChange: (Boolean) -> Unit
 ) {
@@ -553,23 +540,6 @@ private fun RecordSection(
                         )
                     }
                 )
-                if (config.avcProfile == AvcProfile.HIGH) {
-                    Spacer(Modifier.height(12.dp))
-                    val refLabels = remember { REF_FRAME_VALUES.map { it.toString() } }
-                    ChoiceChips(
-                        label = stringResource(R.string.settings_avc_ref_label),
-                        options = refLabels,
-                        selectedValue = config.avcRefFrames.toString(),
-                        onSelect = { v -> onAvcRefFramesChange(v.toInt()) }
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    SwitchSettingRow(
-                        title = stringResource(R.string.settings_avc_cabac_title),
-                        description = stringResource(R.string.settings_avc_cabac_desc),
-                        checked = config.avcCabac,
-                        onCheckedChange = onAvcCabacChange
-                    )
-                }
             }
             Text(
                 stringResource(R.string.settings_video_codec_note),
