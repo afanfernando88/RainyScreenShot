@@ -15,12 +15,12 @@ import androidx.core.os.LocaleListCompat
  *   AppCompatActivity 自动重建；非 Activity context（ViewModel / 悬浮球
  *   Service）经 [localized] 包装读取资源
  *
- * 支持值：null（跟随系统）/ "zh" / "zh-TW" / "en"（与 locales_config.xml 一致）
+ * 支持值：null（跟随系统）/ "zh" / "zh-TW" / "en" / "id"（与 locales_config.xml 一致）
  */
 object LocaleCompat {
 
     /**
-     * 当前应用 locale 的 BCP-47 tag（"zh" / "zh-TW" / "en"）。
+     * 当前应用 locale 的 BCP-47 tag（"zh" / "zh-TW" / "en" / "id"）。
      * 未设置（跟随系统）返回 null。
      */
     fun currentAppLocaleTag(): String? {

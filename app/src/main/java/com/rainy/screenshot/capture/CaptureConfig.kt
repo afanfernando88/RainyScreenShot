@@ -116,6 +116,8 @@ data class RecordConfig(
     val videoCodec: VideoCodec = VideoCodec.AVC,
     /** AVC Profile（默认 High）。 */
     val avcProfile: AvcProfile = AvcProfile.HIGH,
+    /** MediaCodec 引擎的目标帧率（默认 60 FPS）。 */
+    val videoFps: Int = 60,
     /** 内部音频 AAC-LC 码率（kbps，实际传给 AudioCaptureMain 生效）。 */
     val audioBitRateKbps: Int = 160,
     /** 另存独立未压缩 WAV (pcm_s16le) 文件，可独立于 AAC 开关启用。 */
@@ -139,6 +141,9 @@ data class RecordConfig(
          * （最长档 10m + 「不限」≈ 远超 10m 的诉求），用户在场可随时手动停。
          */
         const val UNLIMITED_CEILING_SEC = 3_600
+
+        /** 支持的 MediaCodec 视频帧率档位（FPS）。 */
+        val SUPPORTED_VIDEO_FPS = listOf(12, 15, 18, 21, 24, 30, 48, 60, 90, 120, 144)
 
         /** 支持的 AAC-LC 音频码率档位（kbps）。 */
         val SUPPORTED_AUDIO_BITRATES_KBPS = listOf(128, 160, 192, 256, 320)
@@ -168,6 +173,7 @@ data class RecordConfig(
         } else {
             timeLimitSec.coerceIn(1, TIME_LIMIT_MAX_SEC)
         },
+        videoFps = videoFps.takeIf { it in SUPPORTED_VIDEO_FPS } ?: DEFAULT.videoFps,
         audioBitRateKbps = audioBitRateKbps.takeIf { it in SUPPORTED_AUDIO_BITRATES_KBPS } ?: 160
     )
 }

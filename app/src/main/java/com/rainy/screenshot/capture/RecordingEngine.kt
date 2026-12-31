@@ -174,7 +174,7 @@ class RecordingEngine @Inject constructor(
                     append(' ')
                     append(ShellExecutor.shellQuote(config.size?.takeIf { it.isNotBlank() } ?: "-"))
                     append(" ${config.bitRateMbps ?: 8} ${config.timeLimitSec} ")
-                    append("${config.videoCodec.name} ${config.avcProfile.name}")
+                    append("${config.videoCodec.name} ${config.avcProfile.name} ${config.videoFps}")
                     append(" >/data/local/tmp/rainy_video.log 2>&1 &")
                 }
             }

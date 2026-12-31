@@ -15,7 +15,7 @@ import kotlin.system.exitProcess
 
 /**
  * app_process (shell uid) video recorder used when screenrecord is switched off.
- * Args: out size("-" = screen) bitRateMbps timeLimitSec codec(AVC|HEVC) profile(HIGH|BASELINE)
+ * Args: out size("-" = screen) bitRateMbps timeLimitSec codec(AVC|HEVC) profile(HIGH|BASELINE) [fps]
  * Stops when /data/local/tmp/rainy_stop_<pid> appears.
  */
 object VideoRecordMain {
@@ -46,6 +46,7 @@ object VideoRecordMain {
             args[5] == "BASELINE" -> MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline
             else -> MediaCodecInfo.CodecProfileLevel.AVCProfileHigh
         }
+        val fps = args.getOrNull(6)?.toIntOrNull()?.takeIf { it > 0 } ?: 60
 
         val stopFile = File("/data/local/tmp/rainy_stop_${Process.myPid()}")
         stopFile.delete()
@@ -54,7 +55,7 @@ object VideoRecordMain {
         val format = MediaFormat.createVideoFormat(mime, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
-            setInteger(MediaFormat.KEY_FRAME_RATE, 60)
+            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
             setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L)
