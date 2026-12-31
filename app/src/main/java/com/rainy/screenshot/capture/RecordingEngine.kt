@@ -161,10 +161,22 @@ class RecordingEngine @Inject constructor(
         try {
             // 启动命令（§10 实测：直接 screenrecord & ，父 sh 挂起等待）
             val bgCmd = buildString {
-                append("screenrecord ")
-                append(config.toArgs())
-                append(ShellExecutor.shellQuote(out.absolutePath))
-                append(" 1>/dev/null 2>&1 &")
+                if (config.useScreenrecord) {
+                    append("screenrecord ")
+                    append(config.toArgs())
+                    append(ShellExecutor.shellQuote(out.absolutePath))
+                    append(" 1>/dev/null 2>&1 &")
+                } else {
+                    append("CLASSPATH=")
+                    append(ShellExecutor.shellQuote(shellExecutor.apkSourcePath()))
+                    append(" app_process / com.rainy.screenshot.capture.video.VideoRecordMain ")
+                    append(ShellExecutor.shellQuote(out.absolutePath))
+                    append(' ')
+                    append(ShellExecutor.shellQuote(config.size?.takeIf { it.isNotBlank() } ?: "-"))
+                    append(" ${config.bitRateMbps ?: 8} ${config.timeLimitSec} ")
+                    append("${config.videoCodec.name} ${config.avcProfile.name}")
+                    append(" >/data/local/tmp/rainy_video.log 2>&1 &")
+                }
             }
 
             // 桥接下 newProcess 会阻塞等待 Porter shell 服务进程启动（首次/服务死亡后），不能在主线程调用；
@@ -189,7 +201,7 @@ class RecordingEngine @Inject constructor(
                 // B4 修复：定位失败 = 兜底清理已启动的录制
                 runCatching {
                     val orphan = locateScreenrecordPid(out.name)
-                    shellExecutor.exec("kill -INT $orphan", timeoutMs = 2_000L)
+                    shellExecutor.exec(stopCommand(orphan), timeoutMs = 2_000L)
                 }
                 runCatching { shProcess.destroy() }
                 throw ShellException.Execution(
@@ -242,7 +254,7 @@ class RecordingEngine @Inject constructor(
 
         // SIGINT → 正常 moov 收尾（TECH_NOTES §4）
         val killResult = runCatching {
-            shellExecutor.exec("kill -INT ${session.pid}", timeoutMs = 3_000L)
+            shellExecutor.exec(stopCommand(session.pid), timeoutMs = 3_000L)
         }.getOrNull()
 
         // N1/N2 修复：kill 失败 ≠ 进程还活着——最常见原因是
@@ -296,7 +308,7 @@ class RecordingEngine @Inject constructor(
     suspend fun probeProcess(pid: Int): ProcessStatus {
         val result = try {
             shellExecutor.exec(
-                "ps -p $pid -o comm=",
+                "ps -p $pid -o args=",
                 timeoutMs = 2_000L
             )
         } catch (e: ShellException.NotInstalled) {
@@ -310,12 +322,18 @@ class RecordingEngine @Inject constructor(
         }
         val comm = result.stdout.trim()
         return when {
-            comm.contains("screenrecord") -> ProcessStatus.ALIVE
+            comm.contains("screenrecord") || comm.contains("VideoRecordMain") -> ProcessStatus.ALIVE
             comm.isEmpty() -> ProcessStatus.DEAD
             // pid 被复用为其他进程 → 原录制进程已死
             else -> ProcessStatus.DEAD
         }
     }
+
+    /** screenrecord stops on SIGINT; the app_process recorder watches a stop file. */
+    private fun stopCommand(pid: Int): String =
+        "if grep -q VideoRecordMain /proc/$pid/cmdline; then touch /data/local/tmp/rainy_stop_$pid; " +
+            "n=0; while [ -d /proc/$pid ] && [ \$n -lt 15 ]; do sleep 0.1; n=\$((n+1)); done; " +
+            "else kill -INT $pid; fi"
 
     /** 释放启动 sh 的 fd（B5）。 */
     private fun releaseShellProcess() {
@@ -363,7 +381,9 @@ class RecordingEngine @Inject constructor(
                 )
             }.getOrNull() ?: continue
             val cmdline = check.stdout.trim()
-            if (cmdline.startsWith("screenrecord") && cmdline.contains(fileName)) {
+            val isRecorder = cmdline.startsWith("screenrecord") ||
+                (cmdline.startsWith("app_process") && cmdline.contains("VideoRecordMain"))
+            if (isRecorder && cmdline.contains(fileName)) {
                 return pid
             }
         }
@@ -448,7 +468,7 @@ class RecordingEngine @Inject constructor(
                         ) {
                             runCatching {
                                 shellExecutor.exec(
-                                    "kill -INT ${session.pid}",
+                                    stopCommand(session.pid),
                                     timeoutMs = 2_000L
                                 )
                             }
@@ -599,7 +619,7 @@ class RecordingEngine @Inject constructor(
      */
     suspend fun killOrphan(pid: Int, outputFile: File? = null) {
         runCatching {
-            shellExecutor.exec("kill -INT $pid", timeoutMs = 2_000L)
+            shellExecutor.exec(stopCommand(pid), timeoutMs = 2_000L)
         }
         if (outputFile != null) {
             val stem = outputFile.nameWithoutExtension
