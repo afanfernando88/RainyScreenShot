@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Android 12 (API 32) / API 31 (or fallback in `auto` mode):
  *   `MediaRecorder.AudioSource.REMOTE_SUBMIX` (device speaker is muted while recording).
  *
- * Output format: AAC-LC, 48 kHz, stereo, 160 kbps in MPEG-4 container (`.m4a`).
+ * Output format: AAC-LC, 48 kHz, stereo, selectable bitrate, in an MPEG-4 container (`.m4a`).
  */
 object AudioCaptureMain {
 
@@ -50,7 +50,6 @@ object AudioCaptureMain {
 
     const val SAMPLE_RATE = 48_000
     const val CHANNEL_COUNT = 2
-    const val BIT_RATE = 160_000
     const val BYTES_PER_FRAME = CHANNEL_COUNT * 2 // 16-bit PCM stereo = 4 bytes/frame
     private const val READ_FRAMES = 1024
     private const val READ_BUFFER_BYTES = READ_FRAMES * BYTES_PER_FRAME

@@ -73,8 +73,6 @@ class SettingsStore @Inject constructor(
         private val KEY_REC_USE_SCREENRECORD = booleanPreferencesKey("rec_use_screenrecord")
         private val KEY_REC_VIDEO_CODEC = stringPreferencesKey("rec_video_codec")
         private val KEY_REC_AVC_PROFILE = stringPreferencesKey("rec_avc_profile")
-        private val KEY_REC_AVC_REF_FRAMES = intPreferencesKey("rec_avc_ref_frames")
-        private val KEY_REC_AVC_CABAC = booleanPreferencesKey("rec_avc_cabac")
         private val KEY_REC_AUDIO_BITRATE = intPreferencesKey("rec_audio_bitrate_kbps")
         private val KEY_REC_SAVE_WAV = booleanPreferencesKey("rec_save_wav")
 
@@ -101,10 +99,6 @@ class SettingsStore @Inject constructor(
             avcProfile = runCatching {
                 AvcProfile.valueOf(prefs[KEY_REC_AVC_PROFILE] ?: RecordConfig.DEFAULT.avcProfile.name)
             }.getOrDefault(RecordConfig.DEFAULT.avcProfile),
-            avcRefFrames = prefs[KEY_REC_AVC_REF_FRAMES]
-                ?.takeIf { it in RecordConfig.SUPPORTED_REF_FRAMES }
-                ?: RecordConfig.DEFAULT.avcRefFrames,
-            avcCabac = prefs[KEY_REC_AVC_CABAC] ?: RecordConfig.DEFAULT.avcCabac,
             audioBitRateKbps = prefs[KEY_REC_AUDIO_BITRATE]
                 ?.takeIf { it in RecordConfig.SUPPORTED_AUDIO_BITRATES_KBPS }
                 ?: RecordConfig.DEFAULT.audioBitRateKbps,
@@ -153,8 +147,6 @@ class SettingsStore @Inject constructor(
             prefs[KEY_REC_USE_SCREENRECORD] = config.useScreenrecord
             prefs[KEY_REC_VIDEO_CODEC] = config.videoCodec.name
             prefs[KEY_REC_AVC_PROFILE] = config.avcProfile.name
-            prefs[KEY_REC_AVC_REF_FRAMES] = config.avcRefFrames
-            prefs[KEY_REC_AVC_CABAC] = config.avcCabac
             prefs[KEY_REC_AUDIO_BITRATE] = config.audioBitRateKbps
             prefs[KEY_REC_SAVE_WAV] = config.saveWavSidecar
         }

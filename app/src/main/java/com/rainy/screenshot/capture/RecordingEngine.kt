@@ -34,7 +34,7 @@ import kotlinx.coroutines.withTimeout
  *    不等于 screenrecord 死亡，误清状态会导致失控录制）
  * 6. 进程退出回调 onProcessExit（B1 修复：time-limit 自动停止时
  *    SessionManager 状态必须联动迁移）
- * 7. 可选内部音频：通过 shell uid `app_process` 独立录制 AAC-LC 48kHz stereo 160kbps，
+ * 7. 可选内部音频：通过 shell uid `app_process` 独立录制 AAC-LC 48kHz stereo（码率可选），
  *    停止后经 MediaMuxer 无损合入 MP4 并对齐时间戳；音频失败不影响视频保存。
  */
 @Singleton
