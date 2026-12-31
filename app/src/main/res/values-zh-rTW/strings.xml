@@ -163,4 +163,19 @@
     <string name="settings_audio_desc">經 shell 錄製裝置內部音訊（非麥克風）· AAC-LC 48 kHz 立體聲 160 kbps</string>
     <string name="settings_audio_playback_note">Android 13+：使用 playback capture，錄製時揚聲器仍可正常發聲。</string>
     <string name="settings_audio_submix_warning">Android 12：使用 REMOTE_SUBMIX，錄製期間裝置揚聲器將靜音。</string>
+    <string name="settings_use_screenrecord_title">使用 screenrecord</string>
+    <string name="settings_use_screenrecord_desc">開啟：使用系統 screenrecord。關閉：非 screenrecord 引擎偏好。</string>
+    <string name="settings_video_codec_label">視訊編碼格式</string>
+    <string name="settings_codec_avc">AVC (H.264)</string>
+    <string name="settings_codec_hevc">HEVC (H.265)</string>
+    <string name="settings_avc_profile_label">AVC Profile</string>
+    <string name="settings_avc_profile_high">High</string>
+    <string name="settings_avc_profile_baseline">Baseline</string>
+    <string name="settings_avc_ref_label">參考幀</string>
+    <string name="settings_avc_cabac_title">CABAC</string>
+    <string name="settings_avc_cabac_desc">AVC High Profile 上下文自適應二進位算術編碼。</string>
+    <string name="settings_video_codec_note">註：screenrecord v1.4 不支援編碼器、Profile、參考幀與 CABAC 參數，以上選項僅儲存偏好。</string>
+    <string name="settings_audio_bitrate_label">AAC 音訊位元率 (kbps)</string>
+    <string name="settings_save_wav_title">另存獨立 WAV (pcm_s16le)</string>
+    <string name="settings_save_wav_desc">儲存未壓縮 48 kHz 立體聲 .wav 檔案（約 11.5 MB/分鐘），即使 MP4 內 AAC 音訊關閉也可用。</string>
 </resources>
