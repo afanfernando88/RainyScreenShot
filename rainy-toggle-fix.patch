@@ -1,0 +1,101 @@
+diff --git a/app/src/main/java/com/rainy/screenshot/ui/settings/SettingsScreen.kt b/app/src/main/java/com/rainy/screenshot/ui/settings/SettingsScreen.kt
+index 63467c5..04893d2 100644
+--- a/app/src/main/java/com/rainy/screenshot/ui/settings/SettingsScreen.kt
++++ b/app/src/main/java/com/rainy/screenshot/ui/settings/SettingsScreen.kt
+@@ -519,7 +519,7 @@ private fun RecordSection(
+             checked = config.useScreenrecord,
+             onCheckedChange = onUseScreenrecordChange
+         )
+-        if (config.useScreenrecord) {
++        if (!config.useScreenrecord) {
+             Spacer(Modifier.height(12.dp))
+             val codecLabels = listOf(
+                 stringResource(R.string.settings_codec_avc),
+diff --git a/app/src/main/res/values-en/strings.xml b/app/src/main/res/values-en/strings.xml
+index 084a5a2..2c31310 100644
+--- a/app/src/main/res/values-en/strings.xml
++++ b/app/src/main/res/values-en/strings.xml
+@@ -164,7 +164,7 @@
+     <string name="settings_audio_playback_note">Android 13+: uses playback capture so device speaker audio stays audible.</string>
+     <string name="settings_audio_submix_warning">Android 12: uses REMOTE_SUBMIX — the device speaker will be muted while recording.</string>
+     <string name="settings_use_screenrecord_title">Use screenrecord</string>
+-    <string name="settings_use_screenrecord_desc">On: Android screenrecord binary. Off: non-screenrecord engine preference.</string>
++    <string name="settings_use_screenrecord_desc">On: record with Android screenrecord. Off: show codec options (no separate engine yet).</string>
+     <string name="settings_video_codec_label">Video Codec</string>
+     <string name="settings_codec_avc">AVC (H.264)</string>
+     <string name="settings_codec_hevc">HEVC (H.265)</string>
+@@ -174,7 +174,7 @@
+     <string name="settings_avc_ref_label">Reference Frames</string>
+     <string name="settings_avc_cabac_title">CABAC</string>
+     <string name="settings_avc_cabac_desc">Context-adaptive binary arithmetic coding for AVC High profile.</string>
+-    <string name="settings_video_codec_note">Note: screenrecord v1.4 has no CLI flags for codec, profile, ref frames, or CABAC; these preferences are saved without changing command args.</string>
++    <string name="settings_video_codec_note">Note: these options are saved but do not change the recording yet; it still uses screenrecord (AVC).</string>
+     <string name="settings_audio_bitrate_label">AAC Audio Bitrate (kbps)</string>
+     <string name="settings_save_wav_title">Save separate WAV (pcm_s16le)</string>
+     <string name="settings_save_wav_desc">Saves an uncompressed 48 kHz stereo .wav file (~11.5 MB/min), even when AAC audio in MP4 is muted.</string>
+diff --git a/app/src/main/res/values-zh-rTW/strings.xml b/app/src/main/res/values-zh-rTW/strings.xml
+index 24857e2..38d53d8 100644
+--- a/app/src/main/res/values-zh-rTW/strings.xml
++++ b/app/src/main/res/values-zh-rTW/strings.xml
+@@ -164,7 +164,7 @@
+     <string name="settings_audio_playback_note">Android 13+：使用 playback capture，錄製時揚聲器仍可正常發聲。</string>
+     <string name="settings_audio_submix_warning">Android 12：使用 REMOTE_SUBMIX，錄製期間裝置揚聲器將靜音。</string>
+     <string name="settings_use_screenrecord_title">使用 screenrecord</string>
+-    <string name="settings_use_screenrecord_desc">開啟：使用系統 screenrecord。關閉：非 screenrecord 引擎偏好。</string>
++    <string name="settings_use_screenrecord_desc">開啟：使用 screenrecord 錄製。關閉：顯示編碼選項（尚無獨立錄製引擎）。</string>
+     <string name="settings_video_codec_label">視訊編碼格式</string>
+     <string name="settings_codec_avc">AVC (H.264)</string>
+     <string name="settings_codec_hevc">HEVC (H.265)</string>
+@@ -174,7 +174,7 @@
+     <string name="settings_avc_ref_label">參考幀</string>
+     <string name="settings_avc_cabac_title">CABAC</string>
+     <string name="settings_avc_cabac_desc">AVC High Profile 上下文自適應二進位算術編碼。</string>
+-    <string name="settings_video_codec_note">註：screenrecord v1.4 不支援編碼器、Profile、參考幀與 CABAC 參數，以上選項僅儲存偏好。</string>
++    <string name="settings_video_codec_note">注意：這些選項僅儲存，暫不影響錄製；仍使用 screenrecord（AVC）。</string>
+     <string name="settings_audio_bitrate_label">AAC 音訊位元率 (kbps)</string>
+     <string name="settings_save_wav_title">另存獨立 WAV (pcm_s16le)</string>
+     <string name="settings_save_wav_desc">儲存未壓縮 48 kHz 立體聲 .wav 檔案（約 11.5 MB/分鐘），即使 MP4 內 AAC 音訊關閉也可用。</string>
+diff --git a/app/src/main/res/values-zh/strings.xml b/app/src/main/res/values-zh/strings.xml
+index df6db41..e6a5115 100644
+--- a/app/src/main/res/values-zh/strings.xml
++++ b/app/src/main/res/values-zh/strings.xml
+@@ -164,7 +164,7 @@
+     <string name="settings_audio_playback_note">Android 13+：使用 playback capture，录制时扬声器仍可正常发声。</string>
+     <string name="settings_audio_submix_warning">Android 12：使用 REMOTE_SUBMIX，录制期间设备扬声器将静音。</string>
+     <string name="settings_use_screenrecord_title">使用 screenrecord</string>
+-    <string name="settings_use_screenrecord_desc">开启：使用系统 screenrecord。关闭：非 screenrecord 引擎偏好。</string>
++    <string name="settings_use_screenrecord_desc">开启：使用 screenrecord 录制。关闭：显示编码选项（尚无独立录制引擎）。</string>
+     <string name="settings_video_codec_label">视频编码格式</string>
+     <string name="settings_codec_avc">AVC (H.264)</string>
+     <string name="settings_codec_hevc">HEVC (H.265)</string>
+@@ -174,7 +174,7 @@
+     <string name="settings_avc_ref_label">参考帧</string>
+     <string name="settings_avc_cabac_title">CABAC</string>
+     <string name="settings_avc_cabac_desc">AVC High Profile 上下文自适应二进制算术编码。</string>
+-    <string name="settings_video_codec_note">注：screenrecord v1.4 不支持编码器、Profile、参考帧与 CABAC 参数，以上选项仅保存偏好。</string>
++    <string name="settings_video_codec_note">注意：这些选项仅保存，暂不影响录制；仍使用 screenrecord（AVC）。</string>
+     <string name="settings_audio_bitrate_label">AAC 音频码率 (kbps)</string>
+     <string name="settings_save_wav_title">另存独立 WAV (pcm_s16le)</string>
+     <string name="settings_save_wav_desc">保存未压缩 48 kHz 立体声 .wav 文件（约 11.5 MB/分钟），即使 MP4 内 AAC 音频关闭也可用。</string>
+diff --git a/app/src/main/res/values/strings.xml b/app/src/main/res/values/strings.xml
+index 0b7424a..d248018 100644
+--- a/app/src/main/res/values/strings.xml
++++ b/app/src/main/res/values/strings.xml
+@@ -167,7 +167,7 @@
+     <string name="settings_audio_playback_note">Android 13+: uses playback capture so device speaker audio stays audible.</string>
+     <string name="settings_audio_submix_warning">Android 12: uses REMOTE_SUBMIX — the device speaker will be muted while recording.</string>
+     <string name="settings_use_screenrecord_title">Use screenrecord</string>
+-    <string name="settings_use_screenrecord_desc">On: Android screenrecord binary. Off: non-screenrecord engine preference.</string>
++    <string name="settings_use_screenrecord_desc">开启：使用 screenrecord 录制。关闭：显示编码选项（尚无独立录制引擎）。</string>
+     <string name="settings_video_codec_label">Video Codec</string>
+     <string name="settings_codec_avc">AVC (H.264)</string>
+     <string name="settings_codec_hevc">HEVC (H.265)</string>
+@@ -177,7 +177,7 @@
+     <string name="settings_avc_ref_label">Reference Frames</string>
+     <string name="settings_avc_cabac_title">CABAC</string>
+     <string name="settings_avc_cabac_desc">Context-adaptive binary arithmetic coding for AVC High profile.</string>
+-    <string name="settings_video_codec_note">Note: screenrecord v1.4 has no CLI flags for codec, profile, ref frames, or CABAC; these preferences are saved without changing command args.</string>
++    <string name="settings_video_codec_note">注意：这些选项仅保存，暂不影响录制；仍使用 screenrecord（AVC）。</string>
+     <string name="settings_audio_bitrate_label">AAC Audio Bitrate (kbps)</string>
+     <string name="settings_save_wav_title">Save separate WAV (pcm_s16le)</string>
+     <string name="settings_save_wav_desc">Saves an uncompressed 48 kHz stereo .wav file (~11.5 MB/min), even when AAC audio in MP4 is muted.</string>
