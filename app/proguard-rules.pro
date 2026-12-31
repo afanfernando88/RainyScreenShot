@@ -43,3 +43,4 @@
 -keep class android.media.audiopolicy.** { *; }
 -dontwarn android.media.audiopolicy.**
 -dontwarn android.app.ActivityThread
+-keep class com.rainy.screenshot.capture.video.VideoRecordMain { public static void main(java.lang.String[]); }
