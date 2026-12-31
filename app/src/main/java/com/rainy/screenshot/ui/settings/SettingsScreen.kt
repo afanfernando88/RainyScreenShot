@@ -519,7 +519,7 @@ private fun RecordSection(
             checked = config.useScreenrecord,
             onCheckedChange = onUseScreenrecordChange
         )
-        if (config.useScreenrecord) {
+        if (!config.useScreenrecord) {
             Spacer(Modifier.height(12.dp))
             val codecLabels = listOf(
                 stringResource(R.string.settings_codec_avc),

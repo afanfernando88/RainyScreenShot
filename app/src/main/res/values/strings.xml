@@ -167,7 +167,7 @@
     <string name="settings_audio_playback_note">Android 13+: uses playback capture so device speaker audio stays audible.</string>
     <string name="settings_audio_submix_warning">Android 12: uses REMOTE_SUBMIX — the device speaker will be muted while recording.</string>
     <string name="settings_use_screenrecord_title">Use screenrecord</string>
-    <string name="settings_use_screenrecord_desc">On: Android screenrecord binary. Off: non-screenrecord engine preference.</string>
+    <string name="settings_use_screenrecord_desc">开启：使用 screenrecord 录制。关闭：显示编码选项（尚无独立录制引擎）。</string>
     <string name="settings_video_codec_label">Video Codec</string>
     <string name="settings_codec_avc">AVC (H.264)</string>
     <string name="settings_codec_hevc">HEVC (H.265)</string>
@@ -177,7 +177,7 @@
     <string name="settings_avc_ref_label">Reference Frames</string>
     <string name="settings_avc_cabac_title">CABAC</string>
     <string name="settings_avc_cabac_desc">Context-adaptive binary arithmetic coding for AVC High profile.</string>
-    <string name="settings_video_codec_note">Note: screenrecord v1.4 has no CLI flags for codec, profile, ref frames, or CABAC; these preferences are saved without changing command args.</string>
+    <string name="settings_video_codec_note">注意：这些选项仅保存，暂不影响录制；仍使用 screenrecord（AVC）。</string>
     <string name="settings_audio_bitrate_label">AAC Audio Bitrate (kbps)</string>
     <string name="settings_save_wav_title">Save separate WAV (pcm_s16le)</string>
     <string name="settings_save_wav_desc">Saves an uncompressed 48 kHz stereo .wav file (~11.5 MB/min), even when AAC audio in MP4 is muted.</string>
