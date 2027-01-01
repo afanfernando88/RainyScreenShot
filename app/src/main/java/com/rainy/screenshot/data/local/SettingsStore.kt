@@ -56,6 +56,16 @@ var Context.floatingBallEnabled: Boolean
     }
 private const val KEY = "floating_ball_enabled"
 
+private val Context.controlNotifPrefs: SharedPreferences
+    get() = getSharedPreferences("control_notif_state", Context.MODE_PRIVATE)
+
+var Context.controlNotificationEnabled: Boolean
+    get() = controlNotifPrefs.getBoolean(KEY_CONTROL_NOTIF, false)
+    set(value) {
+        controlNotifPrefs.edit().putBoolean(KEY_CONTROL_NOTIF, value).commit()
+    }
+private const val KEY_CONTROL_NOTIF = "control_notification_enabled"
+
 @Singleton
 class SettingsStore @Inject constructor(
     @param:ApplicationContext private val context: Context

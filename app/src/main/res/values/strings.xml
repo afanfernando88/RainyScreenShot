@@ -185,4 +185,12 @@
     <string name="settings_orientation_landscape">横屏</string>
     <string name="settings_orientation_portrait">竖屏</string>
     <string name="settings_orientation_note">开始录制时确定，录制中不会改变；与画面方向不一致时会出现黑边</string>
+    <string name="notif_control_channel_name">Capture controls</string>
+    <string name="notif_control_title">Rainy Screenshot</string>
+    <string name="notif_control_idle">Ready to record or capture screenshot</string>
+    <string name="notif_control_recording">Recording in progress</string>
+    <string name="notif_control_card_title">Notification controls</string>
+    <string name="notif_control_card_on">On · start/stop recording or screenshot from the notification shade</string>
+    <string name="notif_control_card_off">Off · show quick controls in the notification shade</string>
+    <string name="notif_control_perm_denied">Notification permission is required</string>
 </resources>

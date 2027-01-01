@@ -67,6 +67,12 @@ class RainyScreenShotApplication : Application() {
         // FloatingBallService.startAddViewRetry）。开关状态存于
         // SharedPreferences，进程死亡不丢（B1 修复，见 SettingsStore.kt）
         floatingBallController.restoreOnBoot()
+        com.rainy.screenshot.overlay.ControlNotification.sync(this)
+        appScope.launch {
+            recordingSessionManager.state.collect {
+                com.rainy.screenshot.overlay.ControlNotification.sync(this@RainyScreenShotApplication)
+            }
+        }
         // 磁贴不经此处注入：按水晴要求为纯手动添加（主页「任务栏磁贴」卡），
         // 避免用户未预期时任务栏被动变化
     }

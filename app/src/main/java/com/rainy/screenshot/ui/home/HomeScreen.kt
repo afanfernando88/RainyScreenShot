@@ -1,6 +1,10 @@
 package com.rainy.screenshot.ui.home
 
+import android.Manifest
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -37,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -54,6 +59,8 @@ import com.rainy.screenshot.R
 import com.rainy.screenshot.capture.CaptureFileNamer
 import com.rainy.screenshot.capture.ServiceBackend
 import com.rainy.screenshot.capture.ShellException
+import com.rainy.screenshot.data.local.controlNotificationEnabled
+import com.rainy.screenshot.overlay.ControlNotification
 import com.rainy.screenshot.session.RecordingSessionManager
 import com.rainy.screenshot.ui.theme.StatusGreen
 import com.rainy.screenshot.ui.theme.StatusRed
@@ -401,6 +408,8 @@ fun HomeScreen(
                 onOpenHistory = onOpenHistory,
                 viewModel = viewModel
             )
+
+            NotificationControlCard()
 
             // ─── 任务栏磁贴（纯手动添加，两按钮） ───
             TileSwitchCard(viewModel = viewModel)
@@ -813,6 +822,77 @@ private fun CaptureButton(
                 label,
                 color = Color.White,
                 style = MaterialTheme.typography.titleMedium
+            )
+        }
+    }
+}
+
+
+@Composable
+private fun NotificationControlCard() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(context.controlNotificationEnabled) }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            context.controlNotificationEnabled = true
+            enabled = true
+            ControlNotification.sync(context)
+        } else {
+            context.controlNotificationEnabled = false
+            enabled = false
+            Toast.makeText(context, R.string.notif_control_perm_denied, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        ),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.notif_control_card_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    stringResource(
+                        if (enabled) R.string.notif_control_card_on else R.string.notif_control_card_off
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = { on ->
+                    if (on) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !ControlNotification.hasPermission(context)
+                        ) {
+                            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        } else {
+                            context.controlNotificationEnabled = true
+                            enabled = true
+                            ControlNotification.sync(context)
+                        }
+                    } else {
+                        context.controlNotificationEnabled = false
+                        enabled = false
+                        ControlNotification.cancel(context)
+                    }
+                }
             )
         }
     }

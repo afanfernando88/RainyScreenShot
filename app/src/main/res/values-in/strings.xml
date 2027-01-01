@@ -181,4 +181,12 @@
     <string name="settings_orientation_landscape">Lanskap</string>
     <string name="settings_orientation_portrait">Potret</string>
     <string name="settings_orientation_note">Ditentukan saat rekaman dimulai dan tidak berubah. Muncul bilah hitam jika orientasi layar berbeda.</string>
+    <string name="notif_control_channel_name">Kontrol perekaman</string>
+    <string name="notif_control_title">Rainy Screenshot</string>
+    <string name="notif_control_idle">Siap merekam atau ambil screenshot</string>
+    <string name="notif_control_recording">Perekaman sedang berlangsung</string>
+    <string name="notif_control_card_title">Kontrol notifikasi</string>
+    <string name="notif_control_card_on">Aktif · mulai/hentikan rekaman atau screenshot dari notifikasi</string>
+    <string name="notif_control_card_off">Nonaktif · tampilkan tombol cepat di panel notifikasi</string>
+    <string name="notif_control_perm_denied">Izin notifikasi diperlukan</string>
 </resources>
