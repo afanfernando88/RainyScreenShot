@@ -19,7 +19,7 @@ import java.nio.ByteBuffer
  */
 object AudioVideoMuxer {
 
-    private const val DEFAULT_VIDEO_BUFFER_SIZE = 1024 * 1024
+    private const val DEFAULT_VIDEO_BUFFER_SIZE = 4 * 1024 * 1024
     private const val DEFAULT_AUDIO_BUFFER_SIZE = 64 * 1024
     private const val MAX_VALID_OFFSET_MS = 10_000L
     private const val AUDIO_TAIL_ALLOWANCE_US = 500_000L

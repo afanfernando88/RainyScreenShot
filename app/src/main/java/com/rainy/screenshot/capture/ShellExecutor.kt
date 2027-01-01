@@ -430,9 +430,12 @@ class ShellExecutor @Inject constructor(
     suspend fun copyFileFromShellToLocal(source: File, dest: File): Boolean = withContext(Dispatchers.IO) {
         dest.parentFile?.mkdirs()
         val cmd = "cp -f ${shellQuote(source.absolutePath)} ${shellQuote(dest.absolutePath)} && chmod 660 ${shellQuote(dest.absolutePath)}"
-        val result = runCatching { exec(cmd, timeoutMs = 60_000L) }.getOrNull()
+        val result = runCatching { exec(cmd, timeoutMs = copyTimeoutMs(source.length())) }.getOrNull()
         result?.exitCode == 0 && dest.exists() && dest.length() > 0L
     }
+
+    /** 60 s plus time for the file at a pessimistic 10 MB/s, so long recordings are not cut off. */
+    private fun copyTimeoutMs(bytes: Long): Long = 60_000L + bytes / 10_000L
 
     /**
      * Safely replaces a public MP4 in `/storage/emulated/0/Movies/Rainy/` with a muxed temporary file.
@@ -446,7 +449,7 @@ class ShellExecutor @Inject constructor(
         val qStaging = shellQuote(staging.absolutePath)
         val qDest = shellQuote(publicDest.absolutePath)
         val cmd = "cp -f $qSrc $qStaging && test -s $qStaging && mv -f $qStaging $qDest && chmod 660 $qDest"
-        val result = runCatching { exec(cmd, timeoutMs = 60_000L) }.getOrNull()
+        val result = runCatching { exec(cmd, timeoutMs = copyTimeoutMs(tempSrc.length())) }.getOrNull()
         if (result?.exitCode != 0) {
             runCatching { exec("rm -f $qStaging", timeoutMs = 3_000L) }
             return@withContext false

@@ -51,7 +51,7 @@ object VideoRecordMain {
         val stopFile = File("/data/local/tmp/rainy_stop_${Process.myPid()}")
         stopFile.delete()
 
-        val codec = MediaCodec.createEncoderByType(mime)
+        var codec = MediaCodec.createEncoderByType(mime)
         val format = MediaFormat.createVideoFormat(mime, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
@@ -59,6 +59,7 @@ object VideoRecordMain {
             // KEY_FRAME_RATE is only a hint for surface input; this one actually drops extra frames
             setFloat("max-fps-to-encoder", fps.toFloat())
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
+            setInteger(MediaFormat.KEY_PRIORITY, 0) // realtime encoding
             setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 100_000L)
             // Profile is only honoured together with a level
@@ -79,7 +80,17 @@ object VideoRecordMain {
         var track = -1
         var frames = 0
         try {
-            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            try {
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            } catch (e: Exception) {
+                // Some encoders reject the highest advertised level: retry with their defaults
+                println("configure failed, retrying without profile: $e")
+                codec.release()
+                codec = MediaCodec.createEncoderByType(mime)
+                format.removeKey(MediaFormat.KEY_PROFILE)
+                format.removeKey(MediaFormat.KEY_LEVEL)
+                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            }
             val input = codec.createInputSurface()
             surface = input
             codec.start()

@@ -22,6 +22,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 静默录屏引擎（screenrecord 封装）。
@@ -305,6 +306,11 @@ class RecordingEngine @Inject constructor(
 
         active = null
 
+        // Wait for the recorder to exit first: a momentarily stable size is not a written moov
+        withTimeoutOrNull(FINALIZE_TIMEOUT_MS) {
+            while (probeProcess(session.pid) != ProcessStatus.DEAD) delay(200)
+        }
+
         // 等待收尾完成（文件不再增长）
         finalizeOutput(session.outputFile)
 
@@ -445,7 +451,7 @@ class RecordingEngine @Inject constructor(
         runCatching {
             withTimeout(FINALIZE_TIMEOUT_MS) {
                 while (true) {
-                    delay(500)
+                    delay(200)
                     val appSize = file.length()
                     val size = if (appSize > 0L) appSize else shellExecutor.getFileSizeViaShell(file)
                     if (size == lastSize && size > 0) {
@@ -896,8 +902,15 @@ class RecordingEngine @Inject constructor(
             Log.w("RainyRec", "audio mux failed, keeping video-only MP4: $msg", t)
             runCatching { if (videoCopy.exists()) videoCopy.delete() }
             runCatching { if (muxedFile.exists()) muxedFile.delete() }
-            cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
-            msg
+            // Never throw away the captured audio: publish it next to the video
+            val rescued = File(session.outputFile.parentFile, "$stem.m4a")
+            if (shellExecutor.replacePublicFileWithTemp(audioOut, rescued)) {
+                shellExecutor.scanMediaFile(rescued, "audio/mp4")
+                cleanupAudioTempFiles(stem, audioOut, audioMeta, audioStop)
+                "$msg (audio saved separately: ${rescued.name})"
+            } else {
+                msg
+            }
         }
     }
 
