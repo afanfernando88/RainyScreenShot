@@ -87,12 +87,20 @@ object VideoRecordMain {
             muxer = output
             display = mirrorDisplay(width, height, input)
 
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_MORE_FAVORABLE) }
+
             val info = MediaCodec.BufferInfo()
             val startedAt = SystemClock.elapsedRealtime()
             var stopAt = 0L
+            var lastStopCheckMs = 0L
+            var stopFileSeen = false
             while (true) {
                 val now = SystemClock.elapsedRealtime()
-                if (stopAt == 0L && (stopFile.exists() || now - startedAt >= limitMs)) {
+                if (stopAt == 0L && !stopFileSeen && now - lastStopCheckMs >= 50L) {
+                    lastStopCheckMs = now
+                    stopFileSeen = stopFile.exists()
+                }
+                if (stopAt == 0L && (stopFileSeen || now - startedAt >= limitMs)) {
                     codec.signalEndOfInputStream()
                     stopAt = now
                 }

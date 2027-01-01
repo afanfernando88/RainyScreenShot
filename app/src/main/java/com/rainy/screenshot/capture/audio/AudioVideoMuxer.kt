@@ -110,8 +110,7 @@ object AudioVideoMuxer {
 
             fun nextVideoPts(): Long? {
                 while (!videoDone) {
-                    val sampleSize = videoExtractor.readSampleData(videoBuf, 0)
-                    if (sampleSize < 0) {
+                    if (videoExtractor.sampleSize < 0) {
                         videoDone = true
                         return null
                     }
@@ -127,8 +126,7 @@ object AudioVideoMuxer {
 
             fun nextAudioPts(): Long? {
                 while (!audioDone) {
-                    val sampleSize = audioExtractor.readSampleData(audioBuf, 0)
-                    if (sampleSize < 0) {
+                    if (audioExtractor.sampleSize < 0) {
                         audioDone = true
                         return null
                     }

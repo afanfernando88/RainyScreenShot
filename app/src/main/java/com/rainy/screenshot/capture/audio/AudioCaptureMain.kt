@@ -195,6 +195,8 @@ object AudioCaptureMain {
             runCatching { metaFile.setReadable(true, false) }
             log("recording active mode=${capture.actualMode} startMs=$startEpochMs")
 
+            runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
+
             val pcmBuffer = ByteArray(READ_BUFFER_BYTES)
             val bufferInfo = MediaCodec.BufferInfo()
             var muxerTrackIndex = -1
@@ -205,11 +207,18 @@ object AudioCaptureMain {
             var eosSent = false
             var eosQueuedAtMs = 0L
             var outputDone = false
+            var lastStopCheckMs = 0L
+            var stopFileSeen = false
 
             while (!outputDone) {
+                val nowMs = System.currentTimeMillis()
+                if (!stopFileSeen && nowMs - lastStopCheckMs >= 50L) {
+                    lastStopCheckMs = nowMs
+                    stopFileSeen = stopFile.exists()
+                }
                 val shouldStop = stopRequested.get() ||
-                    stopFile.exists() ||
-                    System.currentTimeMillis() >= deadlineMs
+                    stopFileSeen ||
+                    nowMs >= deadlineMs
 
                 if (!encodeAac) {
                     if (shouldStop) {
