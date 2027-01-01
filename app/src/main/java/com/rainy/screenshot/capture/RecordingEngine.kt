@@ -1,8 +1,13 @@
 package com.rainy.screenshot.capture
 
+import android.content.Context
+import android.hardware.display.DisplayManager
 import android.os.Build
+import android.util.DisplayMetrics
 import android.util.Log
+import android.view.Display
 import com.rainy.screenshot.capture.audio.AudioVideoMuxer
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -39,7 +44,8 @@ import kotlinx.coroutines.withTimeout
  */
 @Singleton
 class RecordingEngine @Inject constructor(
-    private val shellExecutor: ShellExecutor
+    private val shellExecutor: ShellExecutor,
+    @param:ApplicationContext private val context: Context
 ) {
 
     companion object {
@@ -130,6 +136,17 @@ class RecordingEngine @Inject constructor(
         exitListener = listener
     }
 
+    /** Applies the orientation setting, using the default display for the native size. */
+    private fun resolveVideoSize(config: RecordConfig): String? {
+        if (config.orientation == RecordOrientation.AUTO) return config.size
+        val display = context.getSystemService(DisplayManager::class.java)
+            .getDisplay(Display.DEFAULT_DISPLAY)
+        val metrics = DisplayMetrics()
+        @Suppress("DEPRECATION")
+        display.getRealMetrics(metrics)
+        return config.orientation.resolveSize(config.size, metrics.widthPixels, metrics.heightPixels)
+    }
+
     /**
      * 开始静默录屏。
      *
@@ -155,6 +172,9 @@ class RecordingEngine @Inject constructor(
             null
         }
 
+        // Resolved here so it reflects the rotation at the moment recording starts
+        val videoSize = resolveVideoSize(config)
+
         val pid: Int
         val shProcess: Process
         val videoStartedAt: Long
@@ -163,7 +183,7 @@ class RecordingEngine @Inject constructor(
             val bgCmd = buildString {
                 if (config.useScreenrecord) {
                     append("screenrecord ")
-                    append(config.toArgs())
+                    append(config.copy(size = videoSize).toArgs())
                     append(ShellExecutor.shellQuote(out.absolutePath))
                     append(" 1>/dev/null 2>&1 &")
                 } else {
@@ -172,7 +192,7 @@ class RecordingEngine @Inject constructor(
                     append(" app_process / com.rainy.screenshot.capture.video.VideoRecordMain ")
                     append(ShellExecutor.shellQuote(out.absolutePath))
                     append(' ')
-                    append(ShellExecutor.shellQuote(config.size?.takeIf { it.isNotBlank() } ?: "-"))
+                    append(ShellExecutor.shellQuote(videoSize?.takeIf { it.isNotBlank() } ?: "-"))
                     append(" ${config.bitRateMbps ?: 8} ${config.timeLimitSec} ")
                     append("${config.videoCodec.name} ${config.avcProfile.name} ${config.videoFps}")
                     append(" >/data/local/tmp/rainy_video.log 2>&1 &")

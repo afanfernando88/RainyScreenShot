@@ -59,6 +59,7 @@ import com.rainy.screenshot.BuildConfig
 import com.rainy.screenshot.R
 import com.rainy.screenshot.capture.AvcProfile
 import com.rainy.screenshot.capture.RecordConfig
+import com.rainy.screenshot.capture.RecordOrientation
 import com.rainy.screenshot.capture.VideoCodec
 import com.rainy.screenshot.capture.ScreenshotConfig
 import com.rainy.screenshot.capture.ScreenshotFormat
@@ -188,6 +189,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setAvcProfile(profile: AvcProfile) = launchEdit {
         settingsStore.setRecordConfig(recordConfig.value.copy(avcProfile = profile))
+    }
+
+    fun setOrientation(orientation: RecordOrientation) = launchEdit {
+        settingsStore.setRecordConfig(recordConfig.value.copy(orientation = orientation))
     }
 
     fun setVideoFps(fps: Int) = launchEdit {
@@ -326,7 +331,8 @@ fun SettingsScreen(
                 onAvcProfileChange = viewModel::setAvcProfile,
                 onVideoFpsChange = viewModel::setVideoFps,
                 onAudioBitrateChange = viewModel::setAudioBitrate,
-                onSaveWavChange = viewModel::setSaveWavSidecar
+                onSaveWavChange = viewModel::setSaveWavSidecar,
+                onOrientationChange = viewModel::setOrientation
             )
 
             ScreenshotSection(
@@ -496,7 +502,8 @@ private fun RecordSection(
     onAvcProfileChange: (AvcProfile) -> Unit,
     onVideoFpsChange: (Int) -> Unit,
     onAudioBitrateChange: (Int) -> Unit,
-    onSaveWavChange: (Boolean) -> Unit
+    onSaveWavChange: (Boolean) -> Unit,
+    onOrientationChange: (RecordOrientation) -> Unit
 ) {
     val timeLimitLabels = TIME_LIMIT_LABELS.map { stringResource(it) }
     val selectedTimeIndex = TIME_LIMIT_VALUES.indexOf(config.timeLimitSec)
@@ -568,6 +575,27 @@ private fun RecordSection(
             options = BITRATE_LABELS,
             selectedValue = config.bitRateMbps?.toString() ?: "8",
             onSelect = { onBitrateChange(it.toInt()) }
+        )
+        Spacer(Modifier.height(12.dp))
+
+        // Order must match RecordOrientation
+        val orientationLabels = listOf(
+            stringResource(R.string.settings_orientation_auto),
+            stringResource(R.string.settings_orientation_landscape),
+            stringResource(R.string.settings_orientation_portrait)
+        )
+        ChoiceChips(
+            label = stringResource(R.string.settings_orientation_label),
+            options = orientationLabels,
+            selectedValue = orientationLabels[config.orientation.ordinal],
+            onSelect = { v ->
+                onOrientationChange(RecordOrientation.entries[orientationLabels.indexOf(v)])
+            }
+        )
+        Text(
+            stringResource(R.string.settings_orientation_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.height(12.dp))
 

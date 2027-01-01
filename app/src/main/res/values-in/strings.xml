@@ -176,4 +176,9 @@
     <string name="settings_audio_bitrate_label">Bitrate Audio AAC (kbps)</string>
     <string name="settings_save_wav_title">Simpan WAV terpisah (pcm_s16le)</string>
     <string name="settings_save_wav_desc">Simpan file .wav 48 kHz stereo tanpa kompresi (~11,5 MB/mnt), tetap berjalan walau audio AAC di MP4 dimatikan.</string>
+    <string name="settings_orientation_label">Orientasi rekaman</string>
+    <string name="settings_orientation_auto">Otomatis</string>
+    <string name="settings_orientation_landscape">Lanskap</string>
+    <string name="settings_orientation_portrait">Potret</string>
+    <string name="settings_orientation_note">Ditentukan saat rekaman dimulai dan tidak berubah. Muncul bilah hitam jika orientasi layar berbeda.</string>
 </resources>

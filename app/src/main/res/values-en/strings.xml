@@ -177,4 +177,9 @@
     <string name="settings_audio_bitrate_label">AAC Audio Bitrate (kbps)</string>
     <string name="settings_save_wav_title">Save separate WAV (pcm_s16le)</string>
     <string name="settings_save_wav_desc">Saves an uncompressed 48 kHz stereo .wav file (~11.5 MB/min), even when AAC audio in MP4 is muted.</string>
+    <string name="settings_orientation_label">Orientation</string>
+    <string name="settings_orientation_auto">Auto</string>
+    <string name="settings_orientation_landscape">Landscape</string>
+    <string name="settings_orientation_portrait">Portrait</string>
+    <string name="settings_orientation_note">Set when recording starts and stays fixed. Black bars appear if the screen orientation differs.</string>
 </resources>

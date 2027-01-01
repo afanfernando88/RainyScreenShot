@@ -177,4 +177,9 @@
     <string name="settings_audio_bitrate_label">AAC 音訊位元率 (kbps)</string>
     <string name="settings_save_wav_title">另存獨立 WAV (pcm_s16le)</string>
     <string name="settings_save_wav_desc">儲存未壓縮 48 kHz 立體聲 .wav 檔案（約 11.5 MB/分鐘），即使 MP4 內 AAC 音訊關閉也可用。</string>
+    <string name="settings_orientation_label">錄製方向</string>
+    <string name="settings_orientation_auto">自動</string>
+    <string name="settings_orientation_landscape">橫向</string>
+    <string name="settings_orientation_portrait">直向</string>
+    <string name="settings_orientation_note">開始錄製時決定，錄製中不會改變；與畫面方向不一致時會出現黑邊</string>
 </resources>

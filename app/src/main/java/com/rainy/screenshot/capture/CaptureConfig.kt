@@ -103,8 +103,29 @@ enum class AvcProfile {
     BASELINE
 }
 
+/** Recording orientation. AUTO follows the screen at the moment recording starts. */
+enum class RecordOrientation {
+    AUTO,
+    LANDSCAPE,
+    PORTRAIT;
+
+    /**
+     * "WxH" to request from the recorder. AUTO keeps [size] untouched (null = native);
+     * otherwise the sides of [size], or of the screen when unset, are reordered.
+     */
+    fun resolveSize(size: String?, screenWidth: Int, screenHeight: Int): String? {
+        if (this == AUTO) return size
+        val custom = size?.split('x')?.mapNotNull { it.toIntOrNull() }?.takeIf { it.size == 2 }
+        val (a, b) = custom ?: listOf(screenWidth / 8 * 8, screenHeight / 8 * 8)
+        val long = maxOf(a, b)
+        val short = minOf(a, b)
+        return if (this == LANDSCAPE) "${long}x$short" else "${short}x$long"
+    }
+}
+
 data class RecordConfig(
     val size: String? = null,
+    val orientation: RecordOrientation = RecordOrientation.AUTO,
     val bitRateMbps: Int? = 8,
     val timeLimitSec: Int = 180,
     val displayId: Long? = null,

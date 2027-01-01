@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.rainy.screenshot.capture.AvcProfile
 import com.rainy.screenshot.capture.RecordConfig
+import com.rainy.screenshot.capture.RecordOrientation
 import com.rainy.screenshot.capture.VideoCodec
 import com.rainy.screenshot.capture.ScreenshotConfig
 import com.rainy.screenshot.capture.ScreenshotFormat
@@ -66,6 +67,7 @@ class SettingsStore @Inject constructor(
         // 录屏
         private val KEY_REC_BITRATE = intPreferencesKey("rec_bitrate_mbps")
         private val KEY_REC_SIZE = stringPreferencesKey("rec_size")
+        private val KEY_REC_ORIENTATION = stringPreferencesKey("rec_orientation")
         private val KEY_REC_TIME_LIMIT = intPreferencesKey("rec_time_limit_sec")
         private val KEY_REC_DISPLAY_ID = stringPreferencesKey("rec_display_id")
         private val KEY_REC_BUGREPORT = booleanPreferencesKey("rec_bugreport")
@@ -89,6 +91,9 @@ class SettingsStore @Inject constructor(
         RecordConfig(
             bitRateMbps = prefs[KEY_REC_BITRATE] ?: RecordConfig.DEFAULT.bitRateMbps,
             size = prefs[KEY_REC_SIZE]?.takeIf { it.isNotBlank() },
+            orientation = RecordOrientation.entries
+                .firstOrNull { it.name == prefs[KEY_REC_ORIENTATION] }
+                ?: RecordConfig.DEFAULT.orientation,
             timeLimitSec = prefs[KEY_REC_TIME_LIMIT] ?: RecordConfig.DEFAULT.timeLimitSec,
             displayId = prefs[KEY_REC_DISPLAY_ID]?.toLongOrNull(),
             bugreport = prefs[KEY_REC_BUGREPORT] ?: RecordConfig.DEFAULT.bugreport,
@@ -143,6 +148,7 @@ class SettingsStore @Inject constructor(
         dataStore.edit { prefs ->
             prefs[KEY_REC_BITRATE] = config.bitRateMbps ?: RecordConfig.DEFAULT.bitRateMbps!!
             prefs[KEY_REC_SIZE] = config.size ?: ""
+            prefs[KEY_REC_ORIENTATION] = config.orientation.name
             prefs[KEY_REC_TIME_LIMIT] = config.timeLimitSec
             config.displayId?.let { prefs[KEY_REC_DISPLAY_ID] = it.toString() }
                 ?: prefs.remove(KEY_REC_DISPLAY_ID)
