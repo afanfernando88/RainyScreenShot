@@ -102,7 +102,7 @@ object ControlNotification {
         )
 
         val recordLabel = localized.getString(
-            if (recording) R.string.ball_menu_stop_record else R.string.ball_menu_start_record
+            if (recording) R.string.notif_action_stop_record else R.string.notif_action_start_record
         )
         val statusText = localized.getString(
             if (recording) R.string.notif_control_recording else R.string.notif_control_idle
@@ -122,7 +122,7 @@ object ControlNotification {
             .addAction(R.drawable.ic_tile_record, recordLabel, toggleRecordIntent)
             .addAction(
                 R.drawable.ic_tile_screenshot,
-                localized.getString(R.string.ball_menu_screenshot),
+                localized.getString(R.string.notif_action_screenshot),
                 screenshotIntent
             )
             .build()

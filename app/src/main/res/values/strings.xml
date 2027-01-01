@@ -193,4 +193,7 @@
     <string name="notif_control_card_on">On · start/stop recording or screenshot from the notification shade</string>
     <string name="notif_control_card_off">Off · show quick controls in the notification shade</string>
     <string name="notif_control_perm_denied">Notification permission is required</string>
+    <string name="notif_action_start_record">Start recording</string>
+    <string name="notif_action_stop_record">Stop recording</string>
+    <string name="notif_action_screenshot">Screenshot now</string>
 </resources>

@@ -182,4 +182,7 @@
     <string name="settings_orientation_landscape">Landscape</string>
     <string name="settings_orientation_portrait">Portrait</string>
     <string name="settings_orientation_note">Set when recording starts and stays fixed. Black bars appear if the screen orientation differs.</string>
+    <string name="notif_action_start_record">Start recording</string>
+    <string name="notif_action_stop_record">Stop recording</string>
+    <string name="notif_action_screenshot">Screenshot now</string>
 </resources>

@@ -189,4 +189,7 @@
     <string name="notif_control_card_on">Aktif · mulai/hentikan rekaman atau screenshot dari notifikasi</string>
     <string name="notif_control_card_off">Nonaktif · tampilkan tombol cepat di panel notifikasi</string>
     <string name="notif_control_perm_denied">Izin notifikasi diperlukan</string>
+    <string name="notif_action_start_record">Mulai merekam</string>
+    <string name="notif_action_stop_record">Hentikan rekaman</string>
+    <string name="notif_action_screenshot">Screenshot sekarang</string>
 </resources>
