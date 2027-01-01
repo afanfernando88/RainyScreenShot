@@ -27,6 +27,9 @@ object AudioVideoMuxer {
     /** Measured with a flash/beep sync test (1000403175.mp4): audio was ~473 ms ahead of the flash. */
     private const val SYNC_CORRECTION_MS = 178L
 
+    /** screenrecord starts later than our recorder: flash/beep test (1000403184.mp4) showed 252 ms more. */
+    private const val SCREENRECORD_SYNC_CORRECTION_MS = 430L
+
     /**
      * Muxes [videoFile] and [audioFile] into [outputFile].
      *
@@ -37,7 +40,8 @@ object AudioVideoMuxer {
         audioFile: File,
         outputFile: File,
         videoStartMs: Long?,
-        audioStartMs: Long?
+        audioStartMs: Long?,
+        useScreenrecord: Boolean
     ) {
         val videoExtractor = MediaExtractor()
         val audioExtractor = MediaExtractor()
@@ -84,7 +88,8 @@ object AudioVideoMuxer {
             } else {
                 0L
             }
-            val audioOffsetUs = (offsetMs + SYNC_CORRECTION_MS) * 1000L
+            val correctionMs = if (useScreenrecord) SCREENRECORD_SYNC_CORRECTION_MS else SYNC_CORRECTION_MS
+            val audioOffsetUs = (offsetMs + correctionMs) * 1000L
 
             val effectiveVideoEndUs = if (videoDurationUs > 0L) {
                 videoDurationUs + AUDIO_TAIL_ALLOWANCE_US

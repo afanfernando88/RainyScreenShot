@@ -885,7 +885,8 @@ class RecordingEngine @Inject constructor(
                     audioFile = audioOut,
                     outputFile = muxedFile,
                     videoStartMs = session.startedAt,
-                    audioStartMs = audioStartMs
+                    audioStartMs = audioStartMs,
+                    useScreenrecord = session.config.useScreenrecord
                 )
             }
 
