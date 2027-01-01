@@ -208,6 +208,7 @@ class RecordingEngine @Inject constructor(
                 runCatching { started?.destroy() }
                 throw e
             }
+            videoStartedAt = System.currentTimeMillis()
 
             // 定位真实 screenrecord pid（B9 修复：全量 + cmdline 校验）
             pid = try {
@@ -230,7 +231,6 @@ class RecordingEngine @Inject constructor(
                 )
             }
 
-            videoStartedAt = System.currentTimeMillis()
         } catch (t: Throwable) {
             if (audioStart != null) {
                 withContext(kotlinx.coroutines.NonCancellable) { abortAudio(out, audioStart) }
