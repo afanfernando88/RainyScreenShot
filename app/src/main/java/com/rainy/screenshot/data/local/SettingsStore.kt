@@ -19,6 +19,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 
 /** 全局偏好 DataStore 委托（单实例）。 */
@@ -65,6 +68,24 @@ var Context.controlNotificationEnabled: Boolean
         controlNotifPrefs.edit().putBoolean(KEY_CONTROL_NOTIF, value).commit()
     }
 private const val KEY_CONTROL_NOTIF = "control_notification_enabled"
+
+private val Context.themePrefs: SharedPreferences
+    get() = getSharedPreferences("theme_state", Context.MODE_PRIVATE)
+
+object ThemePrefs {
+    private const val KEY_EXPRESSIVE = "material_you_expressive_enabled"
+    private val _expressiveEnabled = MutableStateFlow(false)
+    val expressiveEnabled: StateFlow<Boolean> = _expressiveEnabled.asStateFlow()
+
+    fun init(context: Context) {
+        _expressiveEnabled.value = context.applicationContext.themePrefs.getBoolean(KEY_EXPRESSIVE, false)
+    }
+
+    fun setExpressive(context: Context, enabled: Boolean) {
+        context.applicationContext.themePrefs.edit().putBoolean(KEY_EXPRESSIVE, enabled).commit()
+        _expressiveEnabled.value = enabled
+    }
+}
 
 @Singleton
 class SettingsStore @Inject constructor(

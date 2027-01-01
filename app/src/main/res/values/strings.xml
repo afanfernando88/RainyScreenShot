@@ -196,4 +196,7 @@
     <string name="notif_action_start_record">Start recording</string>
     <string name="notif_action_stop_record">Stop recording</string>
     <string name="notif_action_screenshot">Screenshot now</string>
+    <string name="settings_theme_section">Appearance</string>
+    <string name="settings_theme_expressive_title">Material You Expressive</string>
+    <string name="settings_theme_expressive_desc">Use dynamic wallpaper colors and expressive rounded shapes (Android 12+)</string>
 </resources>

@@ -8,8 +8,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import com.rainy.screenshot.capture.ShellExecutor
+import com.rainy.screenshot.data.local.ThemePrefs
 import com.rainy.screenshot.ui.RainyScreenShotNavHost
 import com.rainy.screenshot.ui.components.RainyBackground
 import com.rainy.screenshot.ui.theme.RainyScreenShotTheme
@@ -58,10 +61,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        ThemePrefs.init(this)
         enableEdgeToEdge()
         setContent {
-            RainyScreenShotTheme {
-                RainyBackground {
+            val expressiveDynamic by ThemePrefs.expressiveEnabled.collectAsState()
+            RainyScreenShotTheme(expressiveDynamic = expressiveDynamic) {
+                RainyBackground(expressiveDynamic = expressiveDynamic) {
                     RainyScreenShotNavHost()
                 }
             }

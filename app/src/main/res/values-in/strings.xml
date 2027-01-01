@@ -192,4 +192,7 @@
     <string name="notif_action_start_record">Mulai merekam</string>
     <string name="notif_action_stop_record">Hentikan rekaman</string>
     <string name="notif_action_screenshot">Screenshot sekarang</string>
+    <string name="settings_theme_section">Tampilan</string>
+    <string name="settings_theme_expressive_title">Material You Expressive</string>
+    <string name="settings_theme_expressive_desc">Gunakan warna dinamis dari wallpaper dan bentuk sudut ekspresif (Android 12+)</string>
 </resources>

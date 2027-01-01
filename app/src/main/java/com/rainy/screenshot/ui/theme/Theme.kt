@@ -1,23 +1,24 @@
 package com.rainy.screenshot.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-/**
- * 雨晴风格主题 —— 对齐 RainyToken。
- *
- * - 不使用 dynamicColor，固定雨晴樱粉品牌色（品牌一致性）
- * - 暗色模式：暖深背景 + 亮草莓粉强调
- */
 private val LightColors = lightColorScheme(
     primary = StrawberryPink,
     onPrimary = PureWhite,
@@ -64,12 +65,27 @@ private val DarkColors = darkColorScheme(
     onError = PureWhite
 )
 
+private val ExpressiveShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(20.dp),
+    large = RoundedCornerShape(28.dp),
+    extraLarge = RoundedCornerShape(32.dp)
+)
+
 @Composable
 fun RainyScreenShotTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    expressiveDynamic: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColors else LightColors
+    val context = LocalContext.current
+    val colorScheme = when {
+        expressiveDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        }
+        darkTheme -> DarkColors
+        else -> LightColors
+    }
 
     val view = LocalView.current
     if (!view.isInEditMode) {
@@ -85,6 +101,7 @@ fun RainyScreenShotTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = RainyTypography,
+        shapes = if (expressiveDynamic) ExpressiveShapes else MaterialTheme.shapes,
         content = content
     )
 }

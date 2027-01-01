@@ -66,6 +66,7 @@ import com.rainy.screenshot.capture.ScreenshotFormat
 import com.rainy.screenshot.capture.ServiceBackend
 import com.rainy.screenshot.capture.ShellExecutor
 import com.rainy.screenshot.data.local.SettingsStore
+import com.rainy.screenshot.data.local.ThemePrefs
 import com.rainy.screenshot.overlay.FloatingBallController
 import com.rainy.screenshot.util.LocaleCompat
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -302,6 +303,8 @@ fun SettingsScreen(
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            ThemeSection()
+
             BackendSection(
                 backend = backend,
                 backendChangeSaved = backendChangeSaved,
@@ -929,5 +932,50 @@ private fun SettingInfo(
             value,
             style = MaterialTheme.typography.bodyMedium
         )
+    }
+}
+
+
+@Composable
+private fun ThemeSection() {
+    val context = LocalContext.current
+    val expressiveEnabled by ThemePrefs.expressiveEnabled.collectAsState()
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        ),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Text(
+                stringResource(R.string.settings_theme_section),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.settings_theme_expressive_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        stringResource(R.string.settings_theme_expressive_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                }
+                Switch(
+                    checked = expressiveEnabled,
+                    onCheckedChange = { ThemePrefs.setExpressive(context, it) }
+                )
+            }
+        }
     }
 }
