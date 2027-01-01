@@ -24,8 +24,8 @@ object AudioVideoMuxer {
     private const val MAX_VALID_OFFSET_MS = 10_000L
     private const val AUDIO_TAIL_ALLOWANCE_US = 500_000L
 
-    /** Measured with a flash/beep sync test: audio came out about 295 ms after the picture. */
-    private const val SYNC_CORRECTION_MS = -295L
+    /** Measured with a flash/beep sync test (1000403175.mp4): audio was ~473 ms ahead of the flash. */
+    private const val SYNC_CORRECTION_MS = 178L
 
     /**
      * Muxes [videoFile] and [audioFile] into [outputFile].
