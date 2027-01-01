@@ -15,8 +15,8 @@ android {
         applicationId = "com.rainy.screenshot"
         minSdk = 31
         targetSdk = 36
-        versionCode = 19
-        versionName = "0.4.6"
+        versionCode = 20
+        versionName = "0.4.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
